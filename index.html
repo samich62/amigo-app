@@ -13,10 +13,16 @@
   button.green { background:#10b981; color:#022c22; }
   button.gray { background:#475569; }
   .row { display:flex; align-items:center; justify-content:space-between; background:#0f172a; padding:8px; border-radius:8px; margin-bottom:8px; gap:5px; flex-wrap:wrap; }
-  .ball { width:36px; height:36px; border-radius:50%; background:#334155; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:bold; font-size:13px; }
+  .ball { width:36px; height:36px; border-radius:50%; background:#334155; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:bold; font-size:13px; border:2px solid transparent; transition:all 0.2s; }
   .ball small { font-size:10px; color:#94a3b8; }
   .ball.pred { background:#10b981; color:#022c22; }
   .ball.pred small { color:#064e3b; }
+  .ball.aura-hot { border-color:#ef4444; box-shadow:0 0 11px 3px rgba(239,68,68,0.9); }
+  .ball.aura-cold { border-color:#38bdf8; box-shadow:0 0 11px 3px rgba(56,189,248,0.9); }
+  .legend { display:flex; gap:14px; font-size:12px; color:#94a3b8; margin-bottom:10px; flex-wrap:wrap; }
+  .dot-pred { display:inline-block; width:10px; height:10px; border-radius:50%; background:#10b981; margin-right:5px; }
+  .dot-hot { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid #ef4444; box-shadow:0 0 6px #ef4444; margin-right:5px; }
+  .dot-cold { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid #38bdf8; box-shadow:0 0 6px #38bdf8; margin-right:5px; }
   .prono { display:flex; gap:7px; margin-top:8px; flex-wrap:wrap; align-items:center; }
   .mini { width:32px; height:32px; border-radius:50%; background:#eab308; color:#000; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:13px; }
   .mini.bleu { background:#0284c7; color:#fff; }
@@ -52,7 +58,7 @@
 </div>
 
 <div class="card">
-  <div class="header-flex" style="margin-bottom:10px;">
+  <div class="header-flex" style="margin-bottom:8px;">
     <h3 style="margin:0;">Grille (<span id="cnt">0</span> / <span id="totCnt">0</span> tirages)</h3>
     <select id="sampleSelect" onchange="update()">
       <option value="0">Tout l'historique</option>
@@ -61,6 +67,11 @@
       <option value="20">20 derniers tirages</option>
       <option value="10">10 derniers tirages</option>
     </select>
+  </div>
+  <div class="legend">
+    <span><i class="dot-pred"></i>Fond vert : Top 7 fréquents</span>
+    <span><i class="dot-hot"></i>Aura rouge : Chauds</span>
+    <span><i class="dot-cold"></i>Aura bleue : Froids</span>
   </div>
   <div id="grid"></div>
 </div>
@@ -83,7 +94,7 @@
   <div class="prono" id="coldBox"></div>
 </div>
 <script>
-let draws = [], lastInfo = "", predSet = new Set();
+let draws = [], lastInfo = "", predSet = new Set(), hotSet = new Set(), coldSet = new Set();
 
 async function syncSrv() {
   try {
@@ -182,19 +193,30 @@ function update() {
     const coldL = [...lines].sort((a,b)=>b.avgGap-a.avgGap)[0];
     const pCold = [...coldL.nums].sort((a,b)=>gap[b]-gap[a]).slice(0,4).concat(Array.from({length:28},(_,i)=>i+1).filter(n=>!coldL.nums.includes(n)).sort((a,b)=>gap[b]-gap[a]).slice(0,3)).sort((a,b)=>a-b);
 
-    predSet = new Set(Array.from({length:28},(_,i)=>i+1).sort((a,b)=>freq[b]-freq[a]).slice(0,7));
+    const sortedByFreq = Array.from({length:28},(_,i)=>i+1).sort((a,b)=>freq[b]-freq[a]);
+    predSet = new Set(sortedByFreq.slice(0,7));
+    hotSet = new Set(sortedByFreq.slice(0,7));
+    coldSet = new Set(sortedByFreq.slice(-7));
+
     document.getElementById('hotTxt').textContent = '🔥 Mix Ligne chaude : ' + hotL.name + ' (' + hotL.wins + '/' + activeDraws.length + ' avec 5+ num.)';
     document.getElementById('hotBox').innerHTML = pHot.map(n=>'<div class="mini">'+n+'</div>').join('');
     document.getElementById('coldTxt').textContent = '⏳ Mix Ligne en retard : ' + coldL.name + ' (' + coldL.wins + '/' + activeDraws.length + ' avec 5+ num.)';
     document.getElementById('coldBox').innerHTML = pCold.map(n=>'<div class="mini">'+n+'</div>').join('');
   } else {
-    predSet.clear();
+    predSet.clear(); hotSet.clear(); coldSet.clear();
     ['trendPickTxt','trendPickBox','linePickTxt','linePickBox','hotBox','coldBox'].forEach(id => document.getElementById(id).innerHTML = '');
   }
 
   document.getElementById('grid').innerHTML = lines.map(l => {
-    const balls = l.nums.map(n => '<div class="ball '+(predSet.has(n)?'pred':'')+'">'+n+'<small>'+freq[n]+'x</small></div>').join('');
-    return '<div class="row"><strong style="width:115px">'+l.name+'</strong>'+balls+'<div style="text-align:right;min-width:105px"><strong style="color:#eab308">'+l.pct+'% boules</strong><br><small style="color:#10b981;font-weight:bold">'+l.wins+'/'+activeDraws.length+' (5+ num.)</small></div></div>';
+    const balls = l.nums.map(n => {
+      const cls = [
+        predSet.has(n) ? 'pred' : '',
+        hotSet.has(n) ? 'aura-hot' : '',
+        coldSet.has(n) ? 'aura-cold' : ''
+      ].filter(Boolean).join(' ');
+      return '<div class="ball ' + cls + '">' + n + '<small>' + freq[n] + 'x</small></div>';
+    }).join('');
+    return '<div class="row"><strong style="width:115px">' + l.name + '</strong>' + balls + '<div style="text-align:right;min-width:105px"><strong style="color:#eab308">' + l.pct + '% boules</strong><br><small style="color:#10b981;font-weight:bold">' + l.wins + '/' + activeDraws.length + ' (5+ num.)</small></div></div>';
   }).join('');
 }
 
