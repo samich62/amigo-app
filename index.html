@@ -42,6 +42,7 @@
 <div class="card">
   <h3 style="margin-top:0;">Dernier tirage <span style="font-size:12px; color:#94a3b8; font-weight:normal;">(7 Bleus • 5 Jaunes)</span></h3>
   <div class="prono" id="lastDrawBox">En attente...</div>
+  <div id="lastMajorTxt" style="font-size:13px; color:#eab308; margin-top:10px; font-weight:bold;"></div>
 </div>
 
 <div class="card">
@@ -112,24 +113,32 @@ function update() {
   document.getElementById('cnt').textContent = activeDraws.length;
   document.getElementById('totCnt').textContent = draws.length;
 
-  const lastBox = document.getElementById('lastDrawBox');
-  if (draws.length) {
-    const last = draws[draws.length - 1];
-    lastBox.innerHTML = last.slice(0,7).map(n=>`<div class="mini bleu">${n}</div>`).join('') +
-      '<strong style="color:#475569">|</strong>' + last.slice(7,12).map(n=>`<div class="mini">${n}</div>`).join('');
-  } else {
-    lastBox.innerHTML = 'Aucun tirage en mémoire.';
-  }
-
-  const freq = Array(29).fill(0), gap = Array(29).fill(activeDraws.length);
-  activeDraws.forEach((d, i) => d.forEach(n => { freq[n]++; gap[n] = activeDraws.length - 1 - i; }));
-
   const lines = [
     { name:"Ligne 1 (1-7)", nums:[1,2,3,4,5,6,7], wins:0, lastWinGap: activeDraws.length },
     { name:"Ligne 2 (8-14)", nums:[8,9,10,11,12,13,14], wins:0, lastWinGap: activeDraws.length },
     { name:"Ligne 3 (15-21)", nums:[15,16,17,18,19,20,21], wins:0, lastWinGap: activeDraws.length },
     { name:"Ligne 4 (22-28)", nums:[22,23,24,25,26,27,28], wins:0, lastWinGap: activeDraws.length }
   ];
+
+  const lastBox = document.getElementById('lastDrawBox');
+  const lastMajor = document.getElementById('lastMajorTxt');
+
+  if (draws.length) {
+    const last = draws[draws.length - 1];
+    lastBox.innerHTML = last.slice(0,7).map(n=>`<div class="mini bleu">${n}</div>`).join('') +
+      '<strong style="color:#475569">|</strong>' + last.slice(7,12).map(n=>`<div class="mini">${n}</div>`).join('');
+
+    const counts = lines.map(l => ({ name: l.name, nb: l.nums.filter(n => last.includes(n)).length }));
+    const maxNb = Math.max(...counts.map(c => c.nb));
+    const winners = counts.filter(c => c.nb === maxNb).map(c => c.name);
+    lastMajor.textContent = `🏆 Majorité sur ce tirage : ${winners.join(' & ')} (${maxNb} boules sorties)`;
+  } else {
+    lastBox.innerHTML = 'Aucun tirage en mémoire.';
+    lastMajor.textContent = '';
+  }
+
+  const freq = Array(29).fill(0), gap = Array(29).fill(activeDraws.length);
+  activeDraws.forEach((d, i) => d.forEach(n => { freq[n]++; gap[n] = activeDraws.length - 1 - i; }));
 
   activeDraws.forEach((draw, idx) => {
     lines.forEach(l => {
@@ -149,7 +158,8 @@ function update() {
 
   if (activeDraws.length) {
     const best = [...lines].sort((a,b) => b.score - a.score)[0];
-    document.getElementById('linePickTxt').innerHTML = `<strong>${best.name}</strong> — ${best.pct}% des boules (écart de ${best.lastWinGap} tirage(s) sans 4+ num.)`;
+    const retardTxt = best.lastWinGap === 0 ? "vient de gagner au dernier tirage" : `n'a pas gagné depuis ${best.lastWinGap} tirage(s)`;
+    document.getElementById('linePickTxt').innerHTML = `<strong>${best.name}</strong> — Ligne la plus en retard (${retardTxt}).`;
     document.getElementById('linePickBox').innerHTML = best.nums.map(n => `<div class="mini pick">${n}</div>`).join('');
 
     const hotL = [...lines].sort((a,b)=>b.hits-a.hits)[0];
