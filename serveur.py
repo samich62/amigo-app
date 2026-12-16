@@ -7,7 +7,6 @@ app = Flask(__name__)
 CORS(app)
 
 DOSSIER = os.path.dirname(os.path.abspath(__file__))
-FICHIER_DB = os.path.join(DOSSIER, "historique_amigo.json")
 
 HEADERS_NAVIGATEUR = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -19,22 +18,29 @@ tirages_db = []
 
 def lire_tirages_direct():
     try:
-        # Ajout d'un paramètre anti-cache pour forcer la page la plus récente
-        url = f"https://lesbonsnumeros.com{int(time.time())}"
+        url = "https://www.lesbonsnumeros.com"
         r = requests.get(url, headers=HEADERS_NAVIGATEUR, timeout=15)
         if r.status_code != 200:
             return []
         txt = BeautifulSoup(r.text, "html.parser").get_text(" ", strip=True)
-        blocs = re.findall(r'(?:\b(?:[1-9]|1[0-9]|2[0-8])\b[\s\-;,]+){11}\b(?:[1-9]|1[0-9]|2[0-8])\b', txt)
+        
+        # On garde uniquement la zone "Résultats Amigo"
+        if "Résultats Amigo" in txt:
+            txt = txt.split("Résultats Amigo", 1)[1]
+        if "Tous les jours" in txt:
+            txt = txt.split("Tous les jours", 1)[0]
+
+        # Capture chaque tirage précédé de son numéro et heure (ex: 82 09:55)
+        motif = r'\b\d{1,3}\s+\d{2}:\d{2}\s+((?:(?:[1-9]|1[0-9]|2[0-8])\s+){11}(?:[1-9]|1[0-9]|2[0-8]))\b'
+        blocs = re.findall(motif, txt)
         
         resultats = []
         for b in blocs:
-            nums = [int(n) for n in re.findall(r'\d+', b)]
+            nums = [int(n) for n in b.split()]
             if len(nums) == 12 and len(set(nums)) == 12 and nums not in resultats:
                 resultats.append(nums)
         
-        # Sur lesbonsnumeros, le tirage le plus récent est affiché en PREMIER (en haut).
-        # On inverse donc la liste pour que le plus récent soit tout à la FIN de tirages_db.
+        # Inverse l'ordre pour que le tirage le plus récent soit tout à la fin
         return list(reversed(resultats))
     except Exception as e:
         print("Erreur lecture :", e)
