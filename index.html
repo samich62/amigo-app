@@ -167,7 +167,7 @@ function update() {
     const coldL = [...lines].sort((a,b)=>b.avgGap-a.avgGap)[0];
     const pCold = [...coldL.nums].sort((a,b)=>gap[b]-gap[a]).slice(0,4).concat(Array.from({length:28},(_,i)=>i+1).filter(n=>!coldL.nums.includes(n)).sort((a,b)=>gap[b]-gap[a]).slice(0,3)).sort((a,b)=>a-b);
 
-    predSet = new Set(best.nums);
+    predSet = new Set(Array.from({length:28},(_,i)=>i+1).sort((a,b)=>freq[b]-freq[a]).slice(0,7));
     document.getElementById('hotTxt').textContent = `🔥 Mix Ligne chaude : ${hotL.name} (${hotL.wins}/${activeDraws.length} avec 5+ num.)`;
     document.getElementById('hotBox').innerHTML = pHot.map(n=>`<div class="mini">${n}</div>`).join('');
     document.getElementById('coldTxt').textContent = `⏳ Mix Ligne en retard : ${coldL.name} (${coldL.wins}/${activeDraws.length} avec 5+ num.)`;
