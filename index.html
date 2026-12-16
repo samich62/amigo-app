@@ -24,6 +24,7 @@
   .mini.trend { background:#f59e0b; color:#000; }
   .highlight-box { background:rgba(16,185,129,0.12); border:1px solid #10b981; padding:12px; border-radius:8px; margin-bottom:12px; }
   .trend-box { background:rgba(245,158,11,0.12); border:1px solid #f59e0b; padding:12px; border-radius:8px; margin-bottom:14px; }
+  .time-badge { background:#334155; color:#38bdf8; padding:3px 8px; border-radius:6px; font-size:12px; font-weight:bold; }
 </style>
 </head>
 <body>
@@ -35,14 +36,17 @@
       <button class="green" onclick="syncSrv()">🔄 Actualiser</button>
       <input type="file" id="csv" accept=".csv" style="display:none" onchange="loadCSV(event)">
       <button class="gray" onclick="document.getElementById('csv').click()">📂 CSV FDJ</button>
-      <button class="gray" onclick="draws=[];update()">🗑️ Effacer</button>
+      <button class="gray" onclick="draws=[];lastInfo='';update()">🗑️ Effacer</button>
     </div>
   </div>
   <div id="msg" style="color:#10b981; font-size:13px; margin-top:6px;"></div>
 </div>
 
 <div class="card">
-  <h3 style="margin-top:0;">Dernier tirage <span style="font-size:12px; color:#94a3b8; font-weight:normal;">(7 Bleus • 5 Jaunes)</span></h3>
+  <div class="header-flex" style="margin-bottom:6px;">
+    <h3 style="margin:0;">Dernier tirage <span style="font-size:12px; color:#94a3b8; font-weight:normal;">(7 Bleus • 5 Jaunes)</span></h3>
+    <span id="lastTimeBadge" class="time-badge" style="display:none;"></span>
+  </div>
   <div class="prono" id="lastDrawBox">En attente...</div>
   <div id="lastMajorTxt" style="font-size:13px; color:#eab308; margin-top:10px; font-weight:bold;"></div>
 </div>
@@ -63,145 +67,18 @@
 
 <div class="card">
   <h3 style="margin-top:0;">Pronostics prochain tirage</h3>
-
   <div class="trend-box">
     <strong style="color:#f59e0b;">🔥 Ligne complète recommandée (Tendance) :</strong>
     <p id="trendPickTxt" style="font-size:13px; margin:6px 0;"></p>
     <div class="prono" id="trendPickBox"></div>
   </div>
-
   <div class="highlight-box">
     <strong style="color:#10b981;">🎯 Ligne complète recommandée (Retard) :</strong>
     <p id="linePickTxt" style="font-size:13px; margin:6px 0;"></p>
     <div class="prono" id="linePickBox"></div>
   </div>
-
   <p id="hotTxt" style="font-size:13px; color:#94a3b8;"></p>
   <div class="prono" id="hotBox"></div>
   <p id="coldTxt" style="font-size:13px; color:#94a3b8; margin-top:14px;"></p>
   <div class="prono" id="coldBox"></div>
 </div>
-
-<script>
-let draws = [], predSet = new Set();
-
-async function syncSrv() {
-  try {
-    const r = await fetch('/api/tirages');
-    const d = await r.json();
-    document.getElementById('srv').textContent = "• En direct";
-    document.getElementById('srv').style.color = "#10b981";
-    if (d.tirages && d.tirages.length) { draws = d.tirages; update(); }
-  } catch(e) {
-    document.getElementById('srv').textContent = "• Hors-ligne";
-    document.getElementById('srv').style.color = "#ef4444";
-  }
-}
-
-function loadCSV(e) {
-  const f = e.target.files[0]; if (!f) return;
-  const r = new FileReader();
-  r.onload = ev => {
-    const lines = ev.target.result.split(/\r?\n/);
-    const idx = lines[0].split(';').map((h,i) => h.toLowerCase().includes('boule_') ? i : -1).filter(i => i>=0);
-    let n = 0;
-    for (let i = lines.length-1; i >= 1; i--) {
-      const c = lines[i].split(';');
-      const nums = idx.map(k => parseInt(c[k])).filter(x => x>=1 && x<=28);
-      if (nums.length === 12) { draws.push(nums); n++; }
-    }
-    msg(n + " tirages FDJ importés !"); update();
-  };
-  r.readAsText(f, 'ISO-8859-1');
-}
-
-function msg(t) { const el = document.getElementById('msg'); el.textContent = t; setTimeout(()=>el.textContent='', 3000); }
-
-function update() {
-  const limit = parseInt(document.getElementById('sampleSelect').value, 10);
-  const activeDraws = (limit > 0 && draws.length > limit) ? draws.slice(-limit) : draws;
-  document.getElementById('cnt').textContent = activeDraws.length;
-  document.getElementById('totCnt').textContent = draws.length;
-
-  const lines = [
-    { name:"Ligne 1 (1-7)", nums:[1,2,3,4,5,6,7], wins:0, majorCount:0, lastWinGap: activeDraws.length },
-    { name:"Ligne 2 (8-14)", nums:[8,9,10,11,12,13,14], wins:0, majorCount:0, lastWinGap: activeDraws.length },
-    { name:"Ligne 3 (15-21)", nums:[15,16,17,18,19,20,21], wins:0, majorCount:0, lastWinGap: activeDraws.length },
-    { name:"Ligne 4 (22-28)", nums:[22,23,24,25,26,27,28], wins:0, majorCount:0, lastWinGap: activeDraws.length }
-  ];
-
-  const lastBox = document.getElementById('lastDrawBox');
-  const lastMajor = document.getElementById('lastMajorTxt');
-
-  if (draws.length) {
-    const last = draws[draws.length - 1];
-    lastBox.innerHTML = last.slice(0,7).map(n=>`<div class="mini bleu">${n}</div>`).join('') +
-      '<strong style="color:#475569">|</strong>' + last.slice(7,12).map(n=>`<div class="mini">${n}</div>`).join('');
-
-    const counts = lines.map(l => ({ name: l.name, nb: l.nums.filter(n => last.includes(n)).length }));
-    const maxNb = Math.max(...counts.map(c => c.nb));
-    const winners = counts.filter(c => c.nb === maxNb).map(c => c.name);
-    lastMajor.textContent = `🏆 Majorité sur ce tirage : ${winners.join(' & ')} (${maxNb} boules sorties)`;
-  } else {
-    lastBox.innerHTML = 'Aucun tirage en mémoire.';
-    lastMajor.textContent = '';
-  }
-
-  const freq = Array(29).fill(0), gap = Array(29).fill(activeDraws.length);
-  activeDraws.forEach((d, i) => d.forEach(n => { freq[n]++; gap[n] = activeDraws.length - 1 - i; }));
-
-  activeDraws.forEach((draw, idx) => {
-    const counts = lines.map(l => l.nums.filter(n => draw.includes(n)).length);
-    const maxInDraw = Math.max(...counts);
-    lines.forEach((l, lIdx) => {
-      const nb = counts[lIdx];
-      if (nb === maxInDraw) l.majorCount++;
-      if (nb >= 5) l.wins++;
-      if (nb >= 4) l.lastWinGap = activeDraws.length - 1 - idx;
-    });
-  });
-
-  const totHits = lines.reduce((s,l) => s + l.nums.reduce((a,n)=>a+freq[n],0), 0) || 1;
-  lines.forEach(l => {
-    l.hits = l.nums.reduce((s,n)=>s+freq[n], 0);
-    l.pct = Math.round((l.hits / totHits) * 100);
-    l.avgGap = (l.nums.reduce((s,n)=>s+gap[n], 0)/7).toFixed(1);
-    l.retardScore = (25 - l.pct) * 1.5 + l.lastWinGap;
-    l.trendScore = l.majorCount * 10 + l.hits;
-  });
-
-  if (activeDraws.length) {
-    const trendBest = [...lines].sort((a,b) => b.trendScore - a.trendScore)[0];
-    document.getElementById('trendPickTxt').innerHTML = `<strong>${trendBest.name}</strong> — Majoritaire <strong>${trendBest.majorCount} fois</strong> sur les ${activeDraws.length} derniers tirages (${trendBest.pct}% des boules).`;
-    document.getElementById('trendPickBox').innerHTML = trendBest.nums.map(n => `<div class="mini trend">${n}</div>`).join('');
-
-    const best = [...lines].sort((a,b) => b.retardScore - a.retardScore)[0];
-    const retardTxt = best.lastWinGap === 0 ? "vient de gagner au dernier tirage" : `n'a pas gagné depuis ${best.lastWinGap} tirage(s)`;
-    document.getElementById('linePickTxt').innerHTML = `<strong>${best.name}</strong> — Ligne la plus en retard (${retardTxt}).`;
-    document.getElementById('linePickBox').innerHTML = best.nums.map(n => `<div class="mini pick">${n}</div>`).join('');
-
-    const hotL = [...lines].sort((a,b)=>b.hits-a.hits)[0];
-    const pHot = [...hotL.nums].sort((a,b)=>freq[b]-freq[a]).slice(0,4).concat(Array.from({length:28},(_,i)=>i+1).filter(n=>!hotL.nums.includes(n)).sort((a,b)=>freq[b]-freq[a]).slice(0,3)).sort((a,b)=>a-b);
-    const coldL = [...lines].sort((a,b)=>b.avgGap-a.avgGap)[0];
-    const pCold = [...coldL.nums].sort((a,b)=>gap[b]-gap[a]).slice(0,4).concat(Array.from({length:28},(_,i)=>i+1).filter(n=>!coldL.nums.includes(n)).sort((a,b)=>gap[b]-gap[a]).slice(0,3)).sort((a,b)=>a-b);
-
-    predSet = new Set(Array.from({length:28},(_,i)=>i+1).sort((a,b)=>freq[b]-freq[a]).slice(0,7));
-    document.getElementById('hotTxt').textContent = `🔥 Mix Ligne chaude : ${hotL.name} (${hotL.wins}/${activeDraws.length} avec 5+ num.)`;
-    document.getElementById('hotBox').innerHTML = pHot.map(n=>`<div class="mini">${n}</div>`).join('');
-    document.getElementById('coldTxt').textContent = `⏳ Mix Ligne en retard : ${coldL.name} (${coldL.wins}/${activeDraws.length} avec 5+ num.)`;
-    document.getElementById('coldBox').innerHTML = pCold.map(n=>`<div class="mini">${n}</div>`).join('');
-  } else {
-    predSet.clear();
-    ['trendPickTxt','trendPickBox','linePickTxt','linePickBox','hotBox','coldBox'].forEach(id => document.getElementById(id).innerHTML = '');
-  }
-
-  document.getElementById('grid').innerHTML = lines.map(l => {
-    const balls = l.nums.map(n => `<div class="ball ${predSet.has(n)?'pred':''}">${n}<small>${freq[n]}x</small></div>`).join('');
-    return `<div class="row"><strong style="width:115px">${l.name}</strong>${balls}<div style="text-align:right;min-width:105px"><strong style="color:#eab308">${l.pct}% boules</strong><br><small style="color:#10b981;font-weight:bold">${l.wins}/${activeDraws.length} (5+ num.)</small></div></div>`;
-  }).join('');
-}
-
-window.onload = () => { syncSrv(); setInterval(syncSrv, 60000); };
-</script>
-</body>
-</html>
