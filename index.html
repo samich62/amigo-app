@@ -5,12 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Amigo Pronostics Lignes</title>
 <style>
-  body { background:#0f172a; color:#f8fafc; font-family:sans-serif; padding:20px; max-width:850px; margin:auto; }
+  body { background:#0f172a; color:#f8fafc; font-family:sans-serif; padding:16px; max-width:850px; margin:auto; }
   .card { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:16px; margin-bottom:16px; }
-  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; align-items:center; }
-  input, select { background:#0f172a; border:1px solid #334155; color:#fff; padding:8px; border-radius:6px; }
-  input { flex:1; }
-  button { background:#0284c7; color:#fff; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; font-weight:bold; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  select { background:#0f172a; border:1px solid #334155; color:#fff; padding:8px 12px; border-radius:6px; font-weight:bold; }
+  button { background:#0284c7; color:#fff; border:none; padding:10px 14px; border-radius:6px; cursor:pointer; font-weight:bold; }
   button.green { background:#10b981; color:#022c22; }
   button.gray { background:#475569; }
   .row { display:flex; align-items:center; justify-content:space-between; background:#0f172a; padding:8px; border-radius:8px; margin-bottom:8px; gap:6px; flex-wrap:wrap; }
@@ -28,17 +27,14 @@
 <body>
 
 <div class="card">
-  <h2>Analyseur Amigo (4 Lignes) <span id="srv" style="font-size:12px; color:#94a3b8;">• Connexion...</span></h2>
-  <div class="controls">
-    <input type="text" id="inp" placeholder="12 numéros (ex: 1,4,7,9,12,14,16,19,21,23,25,28)">
-    <button onclick="addDraw()">+ Ajouter</button>
-  </div>
-  <div class="controls">
-    <button class="green" onclick="syncSrv()">🔄 Serveur</button>
-    <input type="file" id="csv" accept=".csv" style="display:none" onchange="loadCSV(event)">
-    <button class="gray" onclick="document.getElementById('csv').click()">📂 CSV FDJ</button>
-    <button class="gray" onclick="sim(30)">🎲 Simuler 30</button>
-    <button class="gray" onclick="draws=[];update()">🗑️ Effacer</button>
+  <div class="header-flex" style="margin-bottom:8px;">
+    <h2 style="margin:0;">Analyseur Amigo <span id="srv" style="font-size:12px; color:#94a3b8;">• Connexion...</span></h2>
+    <div class="controls">
+      <button class="green" onclick="syncSrv()">🔄 Actualiser</button>
+      <input type="file" id="csv" accept=".csv" style="display:none" onchange="loadCSV(event)">
+      <button class="gray" onclick="document.getElementById('csv').click()">📂 CSV FDJ</button>
+      <button class="gray" onclick="draws=[];update()">🗑️ Effacer</button>
+    </div>
   </div>
   <div id="msg" style="color:#10b981; font-size:13px;"></div>
 </div>
@@ -56,6 +52,7 @@
       <option value="100">100 derniers tirages</option>
       <option value="50" selected>50 derniers tirages</option>
       <option value="20">20 derniers tirages</option>
+      <option value="10">10 derniers tirages</option>
     </select>
   </div>
   <div id="grid"></div>
@@ -76,20 +73,13 @@ async function syncSrv() {
   try {
     const r = await fetch('/api/tirages');
     const d = await r.json();
-    document.getElementById('srv').textContent = "• Serveur connecté";
+    document.getElementById('srv').textContent = "• En direct";
     document.getElementById('srv').style.color = "#10b981";
     if (d.tirages && d.tirages.length) { draws = d.tirages; update(); }
   } catch(e) {
-    document.getElementById('srv').textContent = "• Mode local";
+    document.getElementById('srv').textContent = "• Hors-ligne";
     document.getElementById('srv').style.color = "#ef4444";
-    if (!draws.length) { sim(30); msg("Mode local : 30 tirages simulés."); }
   }
-}
-
-function addDraw() {
-  const nums = [...new Set(document.getElementById('inp').value.split(/\D+/).map(Number).filter(n => n>=1 && n<=28))];
-  if (nums.length !== 12) return alert("Entrez exactement 12 numéros différents entre 1 et 28.");
-  draws.push(nums); document.getElementById('inp').value = ''; msg("Tirage ajouté !"); update();
 }
 
 function loadCSV(e) {
@@ -107,14 +97,6 @@ function loadCSV(e) {
     msg(n + " tirages FDJ importés !"); update();
   };
   r.readAsText(f, 'ISO-8859-1');
-}
-
-function sim(c) {
-  for (let i=0; i<c; i++) {
-    let p = Array.from({length:28}, (_,k)=>k+1).sort(()=>Math.random()-0.5);
-    draws.push(p.slice(0,12));
-  }
-  update();
 }
 
 function msg(t) { const el = document.getElementById('msg'); el.textContent = t; setTimeout(()=>el.textContent='', 3000); }
