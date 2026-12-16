@@ -22,8 +22,8 @@
   .mini.bleu { background:#0284c7; color:#fff; }
   .sep { color:#475569; font-weight:bold; margin:0 4px; }
   .header-flex { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
-  .stat-col { text-align:right; min-width:95px; }
-  .win-badge { display:block; font-size:11px; color:#10b981; margin-top:2px; font-weight:bold; }
+  .stat-col { text-align:right; min-width:110px; }
+  .win-badge { display:block; font-size:11px; color:#10b981; margin-top:3px; font-weight:bold; }
 </style>
 </head>
 <body>
@@ -71,7 +71,6 @@
 <script>
 let draws = [], predSet = new Set();
 
-javascript
 function estGagnantAmigo(bleusTrouves, jaunesTrouves) {
   return (bleusTrouves + jaunesTrouves) >= 5;
 }
@@ -135,7 +134,6 @@ function update() {
     { name:"Ligne 4 (22-28)", nums:[22,23,24,25,26,27,28], wins:0 }
   ];
 
-  // Calcul du nombre de tirages gagnants pour chaque ligne sur l'échantillon
   activeDraws.forEach(draw => {
     const bleusTirage = draw.slice(0, 7);
     const jaunesTirage = draw.slice(7, 12);
@@ -165,9 +163,9 @@ function update() {
       .sort((a,b)=>a-b);
 
     predSet = new Set(pHot);
-    document.getElementById('hotTxt').textContent = "🔥 Ligne chaude : " + hotL.name + " (" + hotL.wins + "/" + activeDraws.length + " tirages gagnants)";
+    document.getElementById('hotTxt').textContent = "🔥 Ligne chaude : " + hotL.name + " (" + hotL.wins + "/" + activeDraws.length + " avec 5+ num.)";
     document.getElementById('hotBox').innerHTML = pHot.map(n=>`<div class="mini">${n}</div>`).join('');
-    document.getElementById('coldTxt').textContent = "⏳ Ligne en retard : " + coldL.name + " (" + coldL.wins + "/" + activeDraws.length + " tirages gagnants)";
+    document.getElementById('coldTxt').textContent = "⏳ Ligne en retard : " + coldL.name + " (" + coldL.wins + "/" + activeDraws.length + " avec 5+ num.)";
     document.getElementById('coldBox').innerHTML = pCold.map(n=>`<div class="mini">${n}</div>`).join('');
   } else {
     predSet.clear();
@@ -183,8 +181,8 @@ function update() {
       <strong style="width:120px">${l.name}</strong>
       ${balls}
       <div class="stat-col">
-        <strong style="color:#eab308">${pct}%</strong>
-        <span class="win-badge">${l.wins}/${activeDraws.length} gains</span>
+        <strong style="color:#eab308">${pct}% boules</strong>
+        <span class="win-badge">${l.wins}/${activeDraws.length} (5+ num.)</span>
       </div>
     </div>`;
   }).join('');
