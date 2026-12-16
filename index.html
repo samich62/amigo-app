@@ -12,7 +12,7 @@
   button { background:#0284c7; color:#fff; border:none; padding:10px 14px; border-radius:6px; cursor:pointer; font-weight:bold; }
   button.green { background:#10b981; color:#022c22; }
   button.gray { background:#475569; }
-  .row { display:flex; align-items:center; justify-content:space-between; background:#0f172a; padding:8px; border-radius:8px; margin-bottom:8px; gap:6px; flex-wrap:wrap; }
+  .row { display:flex; align-items:center; justify-content:space-between; background:#0f172a; padding:10px; border-radius:8px; margin-bottom:8px; gap:6px; flex-wrap:wrap; }
   .ball { width:38px; height:38px; border-radius:50%; background:#334155; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:bold; font-size:14px; }
   .ball small { font-size:10px; color:#94a3b8; }
   .ball.pred { background:#10b981; color:#022c22; }
@@ -22,6 +22,8 @@
   .mini.bleu { background:#0284c7; color:#fff; }
   .sep { color:#475569; font-weight:bold; margin:0 4px; }
   .header-flex { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
+  .stat-col { text-align:right; min-width:95px; }
+  .win-badge { display:block; font-size:11px; color:#10b981; margin-top:2px; font-weight:bold; }
 </style>
 </head>
 <body>
@@ -68,6 +70,13 @@
 
 <script>
 let draws = [], predSet = new Set();
+
+function estGagnantAmigo(bleusTrouves, jaunesTrouves) {
+  const total = bleusTrouves + jaunesTrouves;
+  if (total >= 4) return true; // Tout rang à 4, 5, 6 ou 7 numéros gagne (min. 2€)
+  if (bleusTrouves === 3 && jaunesTrouves === 2) return true; // Rang 3B + 2J = 3€ (mais total=5 déjà couvert)
+  return false;
+}
 
 async function syncSrv() {
   try {
@@ -122,11 +131,24 @@ function update() {
   activeDraws.forEach((d, i) => d.forEach(n => { freq[n]++; gap[n] = activeDraws.length - 1 - i; }));
 
   const lines = [
-    { name:"Ligne 1 (1-7)", nums:[1,2,3,4,5,6,7] },
-    { name:"Ligne 2 (8-14)", nums:[8,9,10,11,12,13,14] },
-    { name:"Ligne 3 (15-21)", nums:[15,16,17,18,19,20,21] },
-    { name:"Ligne 4 (22-28)", nums:[22,23,24,25,26,27,28] }
+    { name:"Ligne 1 (1-7)", nums:[1,2,3,4,5,6,7], wins:0 },
+    { name:"Ligne 2 (8-14)", nums:[8,9,10,11,12,13,14], wins:0 },
+    { name:"Ligne 3 (15-21)", nums:[15,16,17,18,19,20,21], wins:0 },
+    { name:"Ligne 4 (22-28)", nums:[22,23,24,25,26,27,28], wins:0 }
   ];
+
+  // Calcul du nombre de tirages gagnants pour chaque ligne sur l'échantillon
+  activeDraws.forEach(draw => {
+    const bleusTirage = draw.slice(0, 7);
+    const jaunesTirage = draw.slice(7, 12);
+    lines.forEach(l => {
+      const nbBleus = l.nums.filter(n => bleusTirage.includes(n)).length;
+      const nbJaunes = l.nums.filter(n => jaunesTirage.includes(n)).length;
+      if (estGagnantAmigo(nbBleus, nbJaunes)) {
+        l.wins++;
+      }
+    });
+  });
 
   lines.forEach(l => {
     l.hits = l.nums.reduce((s,n)=>s+freq[n], 0);
@@ -145,9 +167,9 @@ function update() {
       .sort((a,b)=>a-b);
 
     predSet = new Set(pHot);
-    document.getElementById('hotTxt').textContent = "🔥 Ligne chaude : " + hotL.name + " (" + hotL.hits + " sorties)";
+    document.getElementById('hotTxt').textContent = "🔥 Ligne chaude : " + hotL.name + " (" + hotL.wins + "/" + activeDraws.length + " tirages gagnants)";
     document.getElementById('hotBox').innerHTML = pHot.map(n=>`<div class="mini">${n}</div>`).join('');
-    document.getElementById('coldTxt').textContent = "⏳ Ligne en retard : " + coldL.name + " (écart moyen : " + coldL.avgGap + ")";
+    document.getElementById('coldTxt').textContent = "⏳ Ligne en retard : " + coldL.name + " (" + coldL.wins + "/" + activeDraws.length + " tirages gagnants)";
     document.getElementById('coldBox').innerHTML = pCold.map(n=>`<div class="mini">${n}</div>`).join('');
   } else {
     predSet.clear();
@@ -159,7 +181,14 @@ function update() {
   document.getElementById('grid').innerHTML = lines.map(l => {
     const pct = Math.round(l.hits/tot*100);
     const balls = l.nums.map(n => `<div class="ball ${predSet.has(n)?'pred':''}">${n}<small>${freq[n]}x</small></div>`).join('');
-    return `<div class="row"><strong style="width:120px">${l.name}</strong>${balls}<strong style="color:#eab308">${pct}%</strong></div>`;
+    return `<div class="row">
+      <strong style="width:120px">${l.name}</strong>
+      ${balls}
+      <div class="stat-col">
+        <strong style="color:#eab308">${pct}%</strong>
+        <span class="win-badge">${l.wins}/${activeDraws.length} gains</span>
+      </div>
+    </div>`;
   }).join('');
 }
 
