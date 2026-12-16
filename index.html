@@ -71,11 +71,9 @@
 <script>
 let draws = [], predSet = new Set();
 
+javascript
 function estGagnantAmigo(bleusTrouves, jaunesTrouves) {
-  const total = bleusTrouves + jaunesTrouves;
-  if (total >= 4) return true; // Tout rang à 4, 5, 6 ou 7 numéros gagne (min. 2€)
-  if (bleusTrouves === 3 && jaunesTrouves === 2) return true; // Rang 3B + 2J = 3€ (mais total=5 déjà couvert)
-  return false;
+  return (bleusTrouves + jaunesTrouves) >= 5;
 }
 
 async function syncSrv() {
