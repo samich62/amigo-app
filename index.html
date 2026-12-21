@@ -24,10 +24,10 @@
     .status.ok { color: #34d399; border: 1px solid #059669; }
     .status.loading { color: #fbbf24; border: 1px solid #d97706; }
 
-    .toolbar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 14px; }
+    .toolbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
     button {
       background: var(--card); color: var(--text); border: 1px solid var(--card-light);
-      padding: 8px 4px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+      padding: 10px 6px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
     }
     button:active { transform: scale(0.96); }
     button.primary { background: var(--blue); border-color: var(--blue-glow); }
@@ -81,15 +81,6 @@
     .prono-line { background: #0f172a; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--card-light); }
     .prono-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; display: block; font-weight: 600; }
 
-    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-    .modal.open { display: flex; }
-    .modal-content { background: var(--card); padding: 16px; border-radius: 12px; width: 100%; max-width: 400px; }
-    .modal-content h3 { margin-bottom: 10px; font-size: 1rem; }
-    .modal-content input {
-      width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 8px;
-      border: 1px solid var(--card-light); background: #0f172a; color: #fff; font-size: 0.9rem;
-    }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
     .empty-msg { color: var(--muted); font-size: 0.85rem; font-style: italic; }
   </style>
 </head>
@@ -101,10 +92,8 @@
   </header>
 
   <div class="toolbar">
-    <button class="primary" onclick="ouvrirModal()">+ Ajouter</button>
-    <button onclick="synchroniserServeur(true)">🔄 Serveur</button>
+    <button class="primary" onclick="synchroniserServeur(true)">🔄 Serveur</button>
     <button onclick="document.getElementById('input-csv').click()">📂 CSV FDJ</button>
-    <button onclick="simuler30()">🎲 Simuler 30</button>
     <button class="danger" onclick="effacerTout()">🗑 Effacer</button>
   </div>
   <input type="file" id="input-csv" accept=".csv,.txt" style="display:none" onchange="importerCSV(event)" />
@@ -137,20 +126,7 @@
       <span class="card-title">Pronostics prochain tirage (7 Bleus • 5 Jaunes)</span>
     </div>
     <div id="pronostics-box" class="prono-box">
-      <span class="empty-msg">Chargez ou ajoutez des tirages pour calculer les pronostics.</span>
-    </div>
-  </div>
-
-  <div id="modal-manuel" class="modal">
-    <div class="modal-content">
-      <h3>Ajouter un tirage manuellement</h3>
-      <input type="text" id="in-num" placeholder="N° du tirage (ex: 085)" />
-      <input type="text" id="in-bleus" placeholder="7 numéros bleus (ex: 2 6 12 15 19 22 27)" />
-      <input type="text" id="in-jaunes" placeholder="5 numéros jaunes (ex: 4 8 11 20 25)" />
-      <div class="modal-actions">
-        <button onclick="fermerModal()">Annuler</button>
-        <button class="primary" onclick="ajouterManuel()">Enregistrer</button>
-      </div>
+      <span class="empty-msg">Synchronisez le serveur ou importez un CSV FDJ pour calculer les pronostics.</span>
     </div>
   </div>
 
@@ -242,7 +218,7 @@
           }
           return '<div class="ligne-row"><div class="ligne-info"><span class="ligne-name">' + lg.nom + '</span><span class="ligne-stat">0 sorties</span></div><div class="ligne-cells">' + cells + '</div></div>';
         }).join("");
-        prono.innerHTML = '<span class="empty-msg">Chargez ou ajoutez des tirages pour calculer les pronostics.</span>';
+        prono.innerHTML = '<span class="empty-msg">Synchronisez le serveur ou importez un CSV FDJ pour calculer les pronostics.</span>';
         return;
       }
 
@@ -312,7 +288,6 @@
         '</div>';
       }).join("");
 
-      // Calcul des pronostics avec bonus sur la ligne la plus chaude
       const ligneChaudeIdx = totauxLignes.indexOf(maxLigne);
       const sc = [];
       for (let n = 1; n <= 28; n++) {
@@ -343,35 +318,6 @@
         '<div class="sep"></div>' +
         jR.map(function(n) { return '<div class="ball jaune">' + n + '</div>'; }).join("") +
         '</div></div>';
-    }
-
-    function ouvrirModal() { document.getElementById("modal-manuel").classList.add("open"); }
-    function fermerModal() { document.getElementById("modal-manuel").classList.remove("open"); }
-
-    function ajouterManuel() {
-      const nr = document.getElementById("in-num").value.trim();
-      const num = (nr || String(listeTirages.length + 1)).padStart(3, "0");
-      const bl = document.getElementById("in-bleus").value.split(/[\s,;.-]+/).map(Number).filter(function(n) { return n >= 1 && n <= 28; }).slice(0, 7);
-      const ja = document.getElementById("in-jaunes").value.split(/[\s,;.-]+/).map(Number).filter(function(n) { return n >= 1 && n <= 28; }).slice(0, 5);
-
-      if (bl.length !== 7 || ja.length !== 5) {
-        alert("Saisissez 7 bleus et 5 jaunes (entre 1 et 28).");
-        return;
-      }
-
-      const now = new Date();
-      listeTirages.unshift({
-        id: "MAN_" + Date.now(),
-        numero: num,
-        date: now.toLocaleDateString("fr-FR"),
-        heure: now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
-        bleus: bl.sort(function(a, b) { return a - b; }),
-        jaunes: ja.sort(function(a, b) { return a - b; }),
-        source: "Manuel"
-      });
-      sauvegarderLocal();
-      render();
-      fermerModal();
     }
 
     function importerCSV(e) {
@@ -409,25 +355,6 @@
         alert(cnt + " tirages importés.");
       };
       r.readAsText(f);
-    }
-
-    function simuler30() {
-      for (let i = 0; i < 30; i++) {
-        const p = [];
-        for (let k = 1; k <= 28; k++) p.push(k);
-        p.sort(function() { return Math.random() - 0.5; });
-        listeTirages.unshift({
-          id: "SIM_" + Date.now() + "_" + i,
-          numero: String(listeTirages.length + 1).padStart(3, "0"),
-          date: "Simulation",
-          heure: "",
-          bleus: p.slice(0, 7).sort(function(a, b) { return a - b; }),
-          jaunes: p.slice(7, 12).sort(function(a, b) { return a - b; }),
-          source: "Simulation"
-        });
-      }
-      sauvegarderLocal();
-      render();
     }
 
     function effacerTout() {
