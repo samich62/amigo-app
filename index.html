@@ -2,111 +2,107 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Amigo Pronostics Lignes</title>
 <style>
-  body { background:#0f172a; color:#f8fafc; font-family:sans-serif; padding:16px; max-width:850px; margin:auto; }
+  body { background:#0f172a; color:#f8fafc; font-family:sans-serif; padding:20px; max-width:850px; margin:auto; }
   .card { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:16px; margin-bottom:16px; }
-  .controls, .header-flex { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
-  select { background:#0f172a; border:1px solid #334155; color:#fff; padding:8px; border-radius:6px; font-weight:bold; }
-  button { background:#0284c7; color:#fff; border:none; padding:9px 12px; border-radius:6px; cursor:pointer; font-weight:bold; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; align-items:center; }
+  input, select { background:#0f172a; border:1px solid #334155; color:#fff; padding:8px; border-radius:6px; }
+  input { flex:1; }
+  button { background:#0284c7; color:#fff; border:none; padding:8px 12px; border-radius:6px; cursor:pointer; font-weight:bold; }
   button.green { background:#10b981; color:#022c22; }
   button.gray { background:#475569; }
-  .row { display:flex; align-items:center; justify-content:space-between; background:#0f172a; padding:8px; border-radius:8px; margin-bottom:8px; gap:5px; flex-wrap:wrap; }
-  .ball { width:36px; height:36px; border-radius:50%; background:#334155; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:bold; font-size:13px; border:2px solid transparent; transition:all 0.2s; }
+  .row { display:flex; align-items:center; justify-content:space-between; background:#0f172a; padding:8px; border-radius:8px; margin-bottom:8px; gap:6px; flex-wrap:wrap; }
+  .ball { width:38px; height:38px; border-radius:50%; background:#334155; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:bold; font-size:14px; }
   .ball small { font-size:10px; color:#94a3b8; }
   .ball.pred { background:#10b981; color:#022c22; }
   .ball.pred small { color:#064e3b; }
-  .ball.aura-hot { border-color:#ef4444; box-shadow:0 0 11px 3px rgba(239,68,68,0.9); }
-  .ball.aura-cold { border-color:#38bdf8; box-shadow:0 0 11px 3px rgba(56,189,248,0.9); }
-  .legend { display:flex; gap:14px; font-size:12px; color:#94a3b8; margin-bottom:10px; flex-wrap:wrap; }
-  .dot-pred { display:inline-block; width:10px; height:10px; border-radius:50%; background:#10b981; margin-right:5px; }
-  .dot-hot { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid #ef4444; box-shadow:0 0 6px #ef4444; margin-right:5px; }
-  .dot-cold { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid #38bdf8; box-shadow:0 0 6px #38bdf8; margin-right:5px; }
-  .prono { display:flex; gap:7px; margin-top:8px; flex-wrap:wrap; align-items:center; }
-  .mini { width:32px; height:32px; border-radius:50%; background:#eab308; color:#000; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:13px; }
+  .prono { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; align-items:center; }
+  .mini { width:34px; height:34px; border-radius:50%; background:#eab308; color:#000; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:14px; }
   .mini.bleu { background:#0284c7; color:#fff; }
-  .mini.pick { background:#10b981; color:#022c22; }
-  .mini.trend { background:#f59e0b; color:#000; }
-  .highlight-box { background:rgba(16,185,129,0.12); border:1px solid #10b981; padding:12px; border-radius:8px; margin-bottom:12px; }
-  .trend-box { background:rgba(245,158,11,0.12); border:1px solid #f59e0b; padding:12px; border-radius:8px; margin-bottom:14px; }
-  .time-badge { background:#334155; color:#38bdf8; padding:3px 8px; border-radius:6px; font-size:12px; font-weight:bold; }
+  .sep { color:#475569; font-weight:bold; margin:0 4px; }
+  .header-flex { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
 </style>
 </head>
 <body>
 
 <div class="card">
+  <h2>Analyseur Amigo (4 Lignes) <span id="srv" style="font-size:12px; color:#94a3b8;">• Connexion...</span></h2>
+  <div class="controls">
+    <input type="text" id="inp" placeholder="12 numéros (ex: 1,4,7,9,12,14,16,19,21,23,25,28)">
+    <button onclick="addDraw()">+ Ajouter</button>
+  </div>
+  <div class="controls">
+    <button class="green" onclick="syncSrv()">🔄 Serveur</button>
+    <input type="file" id="csv" accept=".csv" style="display:none" onchange="loadCSV(event)">
+    <button class="gray" onclick="document.getElementById('csv').click()">📂 CSV FDJ</button>
+    <button class="gray" onclick="sim(30)">🎲 Simuler 30</button>
+    <button class="gray" onclick="draws=[];update()">🗑️ Effacer</button>
+  </div>
+  <div id="msg" style="color:#10b981; font-size:13px;"></div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0;">
+    Dernier tirage enregistré
+    <span id="lastDrawNum" style="font-size:13px; color:#38bdf8; font-weight:bold; margin-left:6px;"></span>
+    <span style="font-size:12px; color:#94a3b8; font-weight:normal;">(7 Bleus • 5 Jaunes)</span>
+  </h3>
+  <div class="prono" id="lastDrawBox"><span style="color:#94a3b8; font-size:13px;">En attente de tirage...</span></div>
+</div>
+
+<div class="card">
   <div class="header-flex">
-    <h2 style="margin:0;">Analyseur Amigo <span id="srv" style="font-size:12px; color:#94a3b8;">• Connexion...</span></h2>
-    <div class="controls">
-      <button class="green" onclick="syncSrv()">🔄 Actualiser</button>
-      <input type="file" id="csv" accept=".csv" style="display:none" onchange="loadCSV(event)">
-      <button class="gray" onclick="document.getElementById('csv').click()">📂 CSV FDJ</button>
-      <button class="gray" onclick="draws=[];lastInfo='';update()">🗑️ Effacer</button>
-    </div>
-  </div>
-  <div id="msg" style="color:#10b981; font-size:13px; margin-top:6px;"></div>
-</div>
-
-<div class="card">
-  <div class="header-flex" style="margin-bottom:6px;">
-    <h3 style="margin:0;">Dernier tirage <span style="font-size:12px; color:#94a3b8; font-weight:normal;">(7 Bleus • 5 Jaunes)</span></h3>
-    <span id="lastTimeBadge" class="time-badge" style="display:none;"></span>
-  </div>
-  <div class="prono" id="lastDrawBox">En attente...</div>
-  <div id="lastMajorTxt" style="font-size:13px; color:#eab308; margin-top:10px; font-weight:bold;"></div>
-</div>
-
-<div class="card">
-  <div class="header-flex" style="margin-bottom:8px;">
-    <h3 style="margin:0;">Grille (<span id="cnt">0</span> / <span id="totCnt">0</span> tirages)</h3>
+    <h3 style="margin:0;">Grille & Fréquences (<span id="cnt">0</span> / <span id="totCnt">0</span> tirages)</h3>
     <select id="sampleSelect" onchange="update()">
       <option value="0">Tout l'historique</option>
       <option value="100">100 derniers tirages</option>
       <option value="50" selected>50 derniers tirages</option>
       <option value="20">20 derniers tirages</option>
-      <option value="10">10 derniers tirages</option>
     </select>
-  </div>
-  <div class="legend">
-    <span><i class="dot-pred"></i>Fond vert : Top 7 fréquents</span>
-    <span><i class="dot-hot"></i>Aura rouge : Chauds</span>
-    <span><i class="dot-cold"></i>Aura bleue : Froids</span>
   </div>
   <div id="grid"></div>
 </div>
 
 <div class="card">
-  <h3 style="margin-top:0;">Pronostics prochain tirage</h3>
-  <div class="trend-box">
-    <strong style="color:#f59e0b;">🔥 Ligne complète recommandée (Tendance) :</strong>
-    <p id="trendPickTxt" style="font-size:13px; margin:6px 0;"></p>
-    <div class="prono" id="trendPickBox"></div>
-  </div>
-  <div class="highlight-box">
-    <strong style="color:#10b981;">🎯 Ligne complète recommandée (Retard) :</strong>
-    <p id="linePickTxt" style="font-size:13px; margin:6px 0;"></p>
-    <div class="prono" id="linePickBox"></div>
-  </div>
-  <p id="hotTxt" style="font-size:13px; color:#94a3b8;"></p>
+  <h3>Pronostics prochain tirage</h3>
+  <p id="hotTxt" style="font-size:14px; color:#94a3b8;"></p>
   <div class="prono" id="hotBox"></div>
-  <p id="coldTxt" style="font-size:13px; color:#94a3b8; margin-top:14px;"></p>
+  <p id="coldTxt" style="font-size:14px; color:#94a3b8; margin-top:16px;"></p>
   <div class="prono" id="coldBox"></div>
 </div>
+
 <script>
-let draws = [], lastInfo = "", predSet = new Set(), hotSet = new Set(), coldSet = new Set();
+let draws = [], predSet = new Set();
+
+function normalizeDraws(list) {
+  return list.map((item, idx) => {
+    if (Array.isArray(item)) return { numero: null, nums: item, index: idx + 1 };
+    return { numero: item.numero ?? null, nums: item.nums, index: idx + 1 };
+  });
+}
 
 async function syncSrv() {
   try {
-    const r = await fetch('/api/tirages?t=' + Date.now());
+    const r = await fetch('http://localhost:5000/api/tirages');
     const d = await r.json();
-    document.getElementById('srv').textContent = "• En direct (15s)";
+    document.getElementById('srv').textContent = "• Serveur connecté";
     document.getElementById('srv').style.color = "#10b981";
-    if (d.tirages && d.tirages.length) { draws = d.tirages; lastInfo = d.dernier_info || ""; update(); }
+    if (d.tirages && d.tirages.length) { draws = d.tirages; update(); }
   } catch(e) {
-    document.getElementById('srv').textContent = "• Hors-ligne";
+    document.getElementById('srv').textContent = "• Mode local";
     document.getElementById('srv').style.color = "#ef4444";
+    if (!draws.length) { sim(30); msg("Mode local : 30 tirages simulés."); }
   }
+}
+
+function addDraw() {
+  const nums = [...new Set(document.getElementById('inp').value.split(/\D+/).map(Number).filter(n => n>=1 && n<=28))];
+  if (nums.length !== 12) return alert("Entrez exactement 12 numéros différents entre 1 et 28.");
+  draws.push({ numero: null, nums });
+  document.getElementById('inp').value = '';
+  msg("Tirage ajouté !");
+  update();
 }
 
 function loadCSV(e) {
@@ -114,113 +110,102 @@ function loadCSV(e) {
   const r = new FileReader();
   r.onload = ev => {
     const lines = ev.target.result.split(/\r?\n/);
-    const idx = lines[0].split(';').map((h,i) => h.toLowerCase().includes('boule_') ? i : -1).filter(i => i>=0);
+    const headers = lines[0].split(';');
+    const idx = headers.map((h,i) => h.toLowerCase().includes('boule_') ? i : -1).filter(i => i>=0);
+    const numIdx = headers.findIndex(h => h.toLowerCase().includes('numero_de_tirage') || h.toLowerCase().includes('numéro_de_tirage'));
     let n = 0;
     for (let i = lines.length-1; i >= 1; i--) {
       const c = lines[i].split(';');
       const nums = idx.map(k => parseInt(c[k])).filter(x => x>=1 && x<=28);
-      if (nums.length === 12) { draws.push(nums); n++; }
+      if (nums.length === 12) {
+        const numero = numIdx >= 0 && c[numIdx] ? c[numIdx].trim() : null;
+        draws.push({ numero, nums });
+        n++;
+      }
     }
     msg(n + " tirages FDJ importés !"); update();
   };
   r.readAsText(f, 'ISO-8859-1');
 }
 
+function sim(c) {
+  for (let i=0; i<c; i++) {
+    let p = Array.from({length:28}, (_,k)=>k+1).sort(()=>Math.random()-0.5);
+    draws.push({ numero: null, nums: p.slice(0,12) });
+  }
+  update();
+}
+
 function msg(t) { const el = document.getElementById('msg'); el.textContent = t; setTimeout(()=>el.textContent='', 3000); }
 
 function update() {
   const limit = parseInt(document.getElementById('sampleSelect').value, 10);
-  const activeDraws = (limit > 0 && draws.length > limit) ? draws.slice(-limit) : draws;
+  const normalized = normalizeDraws(draws);
+  const activeDraws = (limit > 0 && normalized.length > limit) ? normalized.slice(-limit) : normalized;
+
   document.getElementById('cnt').textContent = activeDraws.length;
-  document.getElementById('totCnt').textContent = draws.length;
+  document.getElementById('totCnt').textContent = normalized.length;
+  const lastBox = document.getElementById('lastDrawBox');
+  const lastNumEl = document.getElementById('lastDrawNum');
 
-  const timeBadge = document.getElementById('lastTimeBadge');
-  if (lastInfo) { timeBadge.textContent = lastInfo; timeBadge.style.display = "inline-block"; }
-  else { timeBadge.style.display = "none"; }
-
-  const lines = [
-    { name:"Ligne 1 (1-7)", nums:[1,2,3,4,5,6,7], wins:0, majorCount:0, lastWinGap: activeDraws.length },
-    { name:"Ligne 2 (8-14)", nums:[8,9,10,11,12,13,14], wins:0, majorCount:0, lastWinGap: activeDraws.length },
-    { name:"Ligne 3 (15-21)", nums:[15,16,17,18,19,20,21], wins:0, majorCount:0, lastWinGap: activeDraws.length },
-    { name:"Ligne 4 (22-28)", nums:[22,23,24,25,26,27,28], wins:0, majorCount:0, lastWinGap: activeDraws.length }
-  ];
-
-  const lastBox = document.getElementById('lastDrawBox'), lastMajor = document.getElementById('lastMajorTxt');
-  if (draws.length) {
-    const last = draws[draws.length - 1];
-    lastBox.innerHTML = last.slice(0,7).map(n=>'<div class="mini bleu">'+n+'</div>').join('') + '<strong style="color:#475569">|</strong>' + last.slice(7,12).map(n=>'<div class="mini">'+n+'</div>').join('');
-    const counts = lines.map(l => ({ name: l.name, nb: l.nums.filter(n => last.includes(n)).length }));
-    const maxNb = Math.max(...counts.map(c => c.nb));
-    lastMajor.textContent = '🏆 Majorité sur ce tirage : ' + counts.filter(c => c.nb === maxNb).map(c => c.name).join(' & ') + ' (' + maxNb + ' boules sorties)';
+  if (normalized.length) {
+    const lastEntry = normalized[normalized.length - 1];
+    const last = lastEntry.nums;
+    lastNumEl.textContent = lastEntry.numero ? `(n° ${lastEntry.numero})` : `(n° ${lastEntry.index})`;
+    const bleus = last.slice(0, 7).map(n => `<div class="mini bleu">${n}</div>`).join('');
+    const jaunes = last.slice(7, 12).map(n => `<div class="mini">${n}</div>`).join('');
+    lastBox.innerHTML = bleus + '<span class="sep">|</span>' + jaunes;
   } else {
-    lastBox.innerHTML = 'Aucun tirage en mémoire.'; lastMajor.textContent = '';
+    lastNumEl.textContent = '';
+    lastBox.innerHTML = '<span style="color:#94a3b8; font-size:13px;">Aucun tirage en mémoire.</span>';
   }
 
   const freq = Array(29).fill(0), gap = Array(29).fill(activeDraws.length);
-  activeDraws.forEach((d, i) => d.forEach(n => { freq[n]++; gap[n] = activeDraws.length - 1 - i; }));
+  activeDraws.forEach((d, i) => d.nums.forEach(n => { freq[n]++; gap[n] = activeDraws.length - 1 - i; }));
 
-  activeDraws.forEach((draw, idx) => {
-    const counts = lines.map(l => l.nums.filter(n => draw.includes(n)).length);
-    const maxInDraw = Math.max(...counts);
-    lines.forEach((l, lIdx) => {
-      if (counts[lIdx] === maxInDraw) l.majorCount++;
-      if (counts[lIdx] >= 5) l.wins++;
-      if (counts[lIdx] >= 4) l.lastWinGap = activeDraws.length - 1 - idx;
-    });
-  });
+  const lines = [
+    { name:"Ligne 1 (1-7)", nums:[1,2,3,4,5,6,7] },
+    { name:"Ligne 2 (8-14)", nums:[8,9,10,11,12,13,14] },
+    { name:"Ligne 3 (15-21)", nums:[15,16,17,18,19,20,21] },
+    { name:"Ligne 4 (22-28)", nums:[22,23,24,25,26,27,28] }
+  ];
 
-  const totHits = lines.reduce((s,l) => s + l.nums.reduce((a,n)=>a+freq[n],0), 0) || 1;
   lines.forEach(l => {
     l.hits = l.nums.reduce((s,n)=>s+freq[n], 0);
-    l.pct = Math.round((l.hits / totHits) * 100);
     l.avgGap = (l.nums.reduce((s,n)=>s+gap[n], 0)/7).toFixed(1);
-    l.retardScore = (25 - l.pct) * 1.5 + l.lastWinGap;
-    l.trendScore = l.majorCount * 10 + l.hits;
   });
 
   if (activeDraws.length) {
-    const trendBest = [...lines].sort((a,b) => b.trendScore - a.trendScore)[0];
-    document.getElementById('trendPickTxt').innerHTML = '<strong>' + trendBest.name + '</strong> — Majoritaire <strong>' + trendBest.majorCount + ' fois</strong> sur les ' + activeDraws.length + ' derniers tirages (' + trendBest.pct + '% des boules).';
-    document.getElementById('trendPickBox').innerHTML = trendBest.nums.map(n => '<div class="mini trend">' + n + '</div>').join('');
-
-    const best = [...lines].sort((a,b) => b.retardScore - a.retardScore)[0];
-    const retardTxt = best.lastWinGap === 0 ? "vient de gagner au dernier tirage" : "n'a pas gagné depuis " + best.lastWinGap + " tirage(s)";
-    document.getElementById('linePickTxt').innerHTML = '<strong>' + best.name + '</strong> — Ligne la plus en retard (' + retardTxt + ').';
-    document.getElementById('linePickBox').innerHTML = best.nums.map(n => '<div class="mini pick">' + n + '</div>').join('');
-
     const hotL = [...lines].sort((a,b)=>b.hits-a.hits)[0];
-    const pHot = [...hotL.nums].sort((a,b)=>freq[b]-freq[a]).slice(0,4).concat(Array.from({length:28},(_,i)=>i+1).filter(n=>!hotL.nums.includes(n)).sort((a,b)=>freq[b]-freq[a]).slice(0,3)).sort((a,b)=>a-b);
+    const pHot = [...hotL.nums].sort((a,b)=>freq[b]-freq[a]).slice(0,4)
+      .concat(Array.from({length:28},(_,i)=>i+1).filter(n=>!hotL.nums.includes(n)).sort((a,b)=>freq[b]-freq[a]).slice(0,3))
+      .sort((a,b)=>a-b);
+
     const coldL = [...lines].sort((a,b)=>b.avgGap-a.avgGap)[0];
-    const pCold = [...coldL.nums].sort((a,b)=>gap[b]-gap[a]).slice(0,4).concat(Array.from({length:28},(_,i)=>i+1).filter(n=>!coldL.nums.includes(n)).sort((a,b)=>gap[b]-gap[a]).slice(0,3)).sort((a,b)=>a-b);
+    const pCold = [...coldL.nums].sort((a,b)=>gap[b]-gap[a]).slice(0,4)
+      .concat(Array.from({length:28},(_,i)=>i+1).filter(n=>!coldL.nums.includes(n)).sort((a,b)=>gap[b]-gap[a]).slice(0,3))
+      .sort((a,b)=>a-b);
 
-    const sortedByFreq = Array.from({length:28},(_,i)=>i+1).sort((a,b)=>freq[b]-freq[a]);
-    predSet = new Set(sortedByFreq.slice(0,7));
-    hotSet = new Set(sortedByFreq.slice(0,7));
-    coldSet = new Set(sortedByFreq.slice(-7));
-
-    document.getElementById('hotTxt').textContent = '🔥 Mix Ligne chaude : ' + hotL.name + ' (' + hotL.wins + '/' + activeDraws.length + ' avec 5+ num.)';
-    document.getElementById('hotBox').innerHTML = pHot.map(n=>'<div class="mini">'+n+'</div>').join('');
-    document.getElementById('coldTxt').textContent = '⏳ Mix Ligne en retard : ' + coldL.name + ' (' + coldL.wins + '/' + activeDraws.length + ' avec 5+ num.)';
-    document.getElementById('coldBox').innerHTML = pCold.map(n=>'<div class="mini">'+n+'</div>').join('');
+    predSet = new Set(pHot);
+    document.getElementById('hotTxt').textContent = "🔥 Ligne chaude : " + hotL.name + " (" + hotL.hits + " sorties)";
+    document.getElementById('hotBox').innerHTML = pHot.map(n=>`<div class="mini">${n}</div>`).join('');
+    document.getElementById('coldTxt').textContent = "⏳ Ligne en retard : " + coldL.name + " (écart moyen : " + coldL.avgGap + ")";
+    document.getElementById('coldBox').innerHTML = pCold.map(n=>`<div class="mini">${n}</div>`).join('');
   } else {
-    predSet.clear(); hotSet.clear(); coldSet.clear();
-    ['trendPickTxt','trendPickBox','linePickTxt','linePickBox','hotBox','coldBox'].forEach(id => document.getElementById(id).innerHTML = '');
+    predSet.clear();
+    document.getElementById('hotBox').innerHTML = '';
+    document.getElementById('coldBox').innerHTML = '';
   }
 
+  const tot = lines.reduce((s,l)=>s+l.hits, 0) || 1;
   document.getElementById('grid').innerHTML = lines.map(l => {
-    const balls = l.nums.map(n => {
-      const cls = [
-        predSet.has(n) ? 'pred' : '',
-        hotSet.has(n) ? 'aura-hot' : '',
-        coldSet.has(n) ? 'aura-cold' : ''
-      ].filter(Boolean).join(' ');
-      return '<div class="ball ' + cls + '">' + n + '<small>' + freq[n] + 'x</small></div>';
-    }).join('');
-    return '<div class="row"><strong style="width:115px">' + l.name + '</strong>' + balls + '<div style="text-align:right;min-width:105px"><strong style="color:#eab308">' + l.pct + '% boules</strong><br><small style="color:#10b981;font-weight:bold">' + l.wins + '/' + activeDraws.length + ' (5+ num.)</small></div></div>';
+    const pct = Math.round(l.hits/tot*100);
+    const balls = l.nums.map(n => `<div class="ball ${predSet.has(n)?'pred':''}">${n}<small>${freq[n]}x</small></div>`).join('');
+    return `<div class="row"><strong style="width:120px">${l.name}</strong>${balls}<strong style="color:#eab308">${pct}%</strong></div>`;
   }).join('');
 }
 
-window.onload = () => { syncSrv(); setInterval(syncSrv, 15000); };
+window.onload = () => { syncSrv(); setInterval(syncSrv, 60000); };
 </script>
 </body>
 </html>
