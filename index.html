@@ -34,9 +34,11 @@
     button.danger { color: #fca5a5; border-color: #7f1d1d; }
 
     .card { background: var(--card); border-radius: 12px; padding: 12px; margin-bottom: 14px; border: 1px solid #293548; }
-    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px; }
     .card-title { font-size: 0.92rem; font-weight: 700; color: #e2e8f0; }
+    .badges-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .badge-num { background: #0f172a; color: #38bdf8; padding: 3px 8px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; border: 1px solid #0284c7; }
+    .badge-heure { background: #0f172a; color: #fbbf24; padding: 3px 8px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; border: 1px solid #d97706; }
 
     .balls-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 36px; }
     .ball {
@@ -102,8 +104,11 @@
 
   <div class="card">
     <div class="card-header">
-      <span class="card-title">Dernier tirage enregistré</span>
-      <span id="dernier-numero" class="badge-num">N° --</span>
+      <span class="card-title">Dernier tirage</span>
+      <div class="badges-group">
+        <span id="dernier-numero" class="badge-num">N° --</span>
+        <span id="dernier-heure" class="badge-heure">🕒 --:--</span>
+      </div>
     </div>
     <div id="dernier-tirage-box" class="balls-row">
       <span class="empty-msg">En attente de tirage...</span>
@@ -149,6 +154,21 @@
 
     function sauvegarderLocal() {
       localStorage.setItem(KEY, JSON.stringify(listeTirages.slice(0, 500)));
+    }
+
+    // Calcule l'heure théorique Amigo (tirage toutes les 5 min à partir de 06h00) si l'heure n'est pas fournie
+    function deduireHeureTirage(t) {
+      if (t.heure && String(t.heure).trim() !== "") {
+        return String(t.heure).trim();
+      }
+      const num = parseInt(t.numero, 10);
+      if (!isNaN(num) && num >= 1 && num <= 250) {
+        const totalMinutes = (6 * 60) + (num - 1) * 5;
+        const hh = Math.floor(totalMinutes / 60) % 24;
+        const mm = totalMinutes % 60;
+        return String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+      }
+      return "--:--";
     }
 
     async function synchroniserServeur(manuel) {
@@ -197,7 +217,8 @@
 
     function render() {
       const zoneDer = document.getElementById("dernier-tirage-box");
-      const badge = document.getElementById("dernier-numero");
+      const badgeNum = document.getElementById("dernier-numero");
+      const badgeHeure = document.getElementById("dernier-heure");
       const titreG = document.getElementById("titre-grille");
       const grille = document.getElementById("grille-4-lignes");
       const prono = document.getElementById("pronostics-box");
@@ -210,7 +231,8 @@
       ];
 
       if (listeTirages.length === 0) {
-        badge.textContent = "N° --";
+        badgeNum.textContent = "N° --";
+        badgeHeure.textContent = "🕒 --:--";
         zoneDer.innerHTML = '<span class="empty-msg">En attente de tirage...</span>';
         titreG.textContent = "Grille & Tendance 4 Lignes ( 0 / 0 )";
         grille.innerHTML = lignesDef.map(function(lg) {
@@ -225,8 +247,9 @@
       }
 
       const der = listeTirages[0];
-      const infoD = [der.date, der.heure].filter(Boolean).join(" ");
-      badge.textContent = "N° " + (der.numero || "?") + (infoD ? " • " + infoD : "");
+      const heureAff = deduireHeureTirage(der);
+      badgeNum.textContent = "N° " + (der.numero || "?");
+      badgeHeure.textContent = "🕒 " + heureAff + (der.date ? " (" + der.date + ")" : "");
 
       const bHTML = (der.bleus || []).map(function(n) { return '<div class="ball bleu">' + n + '</div>'; }).join("");
       const jHTML = (der.jaunes || []).map(function(n) { return '<div class="ball jaune">' + n + '</div>'; }).join("");
@@ -303,17 +326,14 @@
         sc.push({ n: n, sF: scoreChaud, sR: scoreFroid });
       }
 
-      // 1. Sélection Chauds
       const tF = sc.slice().sort(function(a, b) { return b.sF - a.sF; }).slice(0, 12).map(function(x) { return x.n; });
       const bF = tF.slice(0, 7).sort(function(a, b) { return a - b; });
       const jF = tF.slice(7, 12).sort(function(a, b) { return a - b; });
 
-      // 2. Sélection Froids / Retards
       const tR = sc.slice().sort(function(a, b) { return b.sR - a.sR; }).slice(0, 12).map(function(x) { return x.n; });
       const bR = tR.slice(0, 7).sort(function(a, b) { return a - b; });
       const jR = tR.slice(7, 12).sort(function(a, b) { return a - b; });
 
-      // 3. Synthèse Mixte (4 Bleus Chauds + 3 Bleus Froids / 3 Jaunes Chauds + 2 Jaunes Froids, sans doublons)
       const chaudsPool = sc.slice().sort(function(a, b) { return b.sF - a.sF; }).map(function(x) { return x.n; });
       const froidsPool = sc.slice().sort(function(a, b) { return b.sR - a.sR; }).map(function(x) { return x.n; });
 
@@ -364,6 +384,8 @@
         const ls = ev.target.result.split(/\r?\n/);
         let cnt = 0;
         ls.forEach(function(l, idx) {
+          const timeMatch = l.match(/\b([01]?[0-9]|2[0-3]):([0-5][0-9])\b/);
+          const heureCSV = timeMatch ? timeMatch[0] : "";
           const ns = l.match(/\b([1-9]|1[0-9]|2[0-8])\b/g);
           if (ns && ns.length >= 12) {
             const u = [];
@@ -377,7 +399,7 @@
                 id: "CSV_" + Date.now() + "_" + idx,
                 numero: String(idx + 1).padStart(3, "0"),
                 date: "CSV FDJ",
-                heure: "",
+                heure: heureCSV,
                 bleus: u.slice(0, 7).sort(function(a, b) { return a - b; }),
                 jaunes: u.slice(7, 12).sort(function(a, b) { return a - b; }),
                 source: "CSV"
