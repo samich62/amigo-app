@@ -76,10 +76,14 @@
 let draws = [], predSet = new Set();
 
 function normalizeDraws(list) {
+  if (!Array.isArray(list)) return [];
   return list.map((item, idx) => {
     if (Array.isArray(item)) return { numero: null, nums: item, index: idx + 1 };
-    return { numero: item.numero ?? null, nums: item.nums, index: idx + 1 };
-  });
+    if (item && Array.isArray(item.nums)) {
+      return { numero: item.numero ?? null, nums: item.nums, index: idx + 1 };
+    }
+    return null;
+  }).filter(Boolean);
 }
 
 async function syncSrv() {
@@ -95,7 +99,9 @@ async function syncSrv() {
     document.getElementById('srv').style.color = "#10b981";
     if (Array.isArray(d.tirages) && d.tirages.length) {
       draws = d.tirages;
-      update();
+      update(d.dernier_numero ?? null);
+    } else {
+      update(null);
     }
   } catch (e) {
     document.getElementById('srv').textContent = "• Mode local";
@@ -117,14 +123,15 @@ function loadCSV(e) {
   const f = e.target.files[0]; if (!f) return;
   const r = new FileReader();
   r.onload = ev => {
-    const lines = ev.target.result.split(/\r?\n/);
+    const lines = ev.target.result.split(/\r?\n/).filter(Boolean);
+    if (!lines.length) return;
     const headers = lines[0].split(';');
     const idx = headers.map((h,i) => h.toLowerCase().includes('boule_') ? i : -1).filter(i => i>=0);
     const numIdx = headers.findIndex(h => h.toLowerCase().includes('numero_de_tirage') || h.toLowerCase().includes('numéro_de_tirage'));
     let n = 0;
-    for (let i = lines.length-1; i >= 1; i--) {
+    for (let i = lines.length - 1; i >= 1; i--) {
       const c = lines[i].split(';');
-      const nums = idx.map(k => parseInt(c[k])).filter(x => x>=1 && x<=28);
+      const nums = idx.map(k => parseInt(c[k], 10)).filter(x => x>=1 && x<=28);
       if (nums.length === 12) {
         const numero = numIdx >= 0 && c[numIdx] ? c[numIdx].trim() : null;
         draws.push({ numero, nums });
@@ -146,7 +153,7 @@ function sim(c) {
 
 function msg(t) { const el = document.getElementById('msg'); el.textContent = t; setTimeout(()=>el.textContent='', 3000); }
 
-function update() {
+function update(apiLastNum = null) {
   const limit = parseInt(document.getElementById('sampleSelect').value, 10);
   const normalized = normalizeDraws(draws);
   const activeDraws = (limit > 0 && normalized.length > limit) ? normalized.slice(-limit) : normalized;
@@ -159,7 +166,8 @@ function update() {
   if (normalized.length) {
     const lastEntry = normalized[normalized.length - 1];
     const last = lastEntry.nums;
-    lastNumEl.textContent = lastEntry.numero ? `(n° ${lastEntry.numero})` : `(n° ${lastEntry.index})`;
+    const labelNum = lastEntry.numero ?? apiLastNum ?? lastEntry.index;
+    lastNumEl.textContent = `(n° ${labelNum})`;
     const bleus = last.slice(0, 7).map(n => `<div class="mini bleu">${n}</div>`).join('');
     const jaunes = last.slice(7, 12).map(n => `<div class="mini">${n}</div>`).join('');
     lastBox.innerHTML = bleus + '<span class="sep">|</span>' + jaunes;
