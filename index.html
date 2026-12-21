@@ -79,7 +79,9 @@
 
     .prono-box { display: flex; flex-direction: column; gap: 10px; }
     .prono-line { background: #0f172a; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--card-light); }
+    .prono-line.synthese { border-color: #10b981; background: rgba(16, 185, 129, 0.08); }
     .prono-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 6px; display: block; font-weight: 600; }
+    .prono-line.synthese .prono-label { color: #34d399; }
 
     .empty-msg { color: var(--muted); font-size: 0.85rem; font-style: italic; }
   </style>
@@ -296,27 +298,61 @@
         });
         if (ec === -1) ec = sub.length;
         const bonusLigne = (Math.floor((n - 1) / 7) === ligneChaudeIdx) ? 2 : 0;
-        sc.push({ n: n, sF: fT[n] * 2 + fB[n] + bonusLigne, sR: ec * 2 + fT[n] });
+        const scoreChaud = fT[n] * 2 + fB[n] + bonusLigne;
+        const scoreFroid = ec * 2 + (maxF - fT[n]);
+        sc.push({ n: n, sF: scoreChaud, sR: scoreFroid });
       }
 
+      // 1. Sélection Chauds
       const tF = sc.slice().sort(function(a, b) { return b.sF - a.sF; }).slice(0, 12).map(function(x) { return x.n; });
       const bF = tF.slice(0, 7).sort(function(a, b) { return a - b; });
       const jF = tF.slice(7, 12).sort(function(a, b) { return a - b; });
 
+      // 2. Sélection Froids / Retards
       const tR = sc.slice().sort(function(a, b) { return b.sR - a.sR; }).slice(0, 12).map(function(x) { return x.n; });
       const bR = tR.slice(0, 7).sort(function(a, b) { return a - b; });
       const jR = tR.slice(7, 12).sort(function(a, b) { return a - b; });
 
+      // 3. Synthèse Mixte (4 Bleus Chauds + 3 Bleus Froids / 3 Jaunes Chauds + 2 Jaunes Froids, sans doublons)
+      const chaudsPool = sc.slice().sort(function(a, b) { return b.sF - a.sF; }).map(function(x) { return x.n; });
+      const froidsPool = sc.slice().sort(function(a, b) { return b.sR - a.sR; }).map(function(x) { return x.n; });
+
+      const bMix = [];
+      for (let i = 0; i < chaudsPool.length && bMix.length < 4; i++) {
+        if (!bMix.includes(chaudsPool[i])) bMix.push(chaudsPool[i]);
+      }
+      for (let i = 0; i < froidsPool.length && bMix.length < 7; i++) {
+        if (!bMix.includes(froidsPool[i])) bMix.push(froidsPool[i]);
+      }
+
+      const jMix = [];
+      for (let i = 0; i < chaudsPool.length && jMix.length < 3; i++) {
+        const cand = chaudsPool[i];
+        if (!bMix.includes(cand) && !jMix.includes(cand)) jMix.push(cand);
+      }
+      for (let i = 0; i < froidsPool.length && jMix.length < 5; i++) {
+        const cand = froidsPool[i];
+        if (!bMix.includes(cand) && !jMix.includes(cand)) jMix.push(cand);
+      }
+
+      bMix.sort(function(a, b) { return a - b; });
+      jMix.sort(function(a, b) { return a - b; });
+
       prono.innerHTML =
-        '<div class="prono-line"><span class="prono-label">🔥 Sélection Fréquences + Ligne Chaude (Ligne ' + (ligneChaudeIdx + 1) + ')</span><div class="balls-row">' +
+        '<div class="prono-line"><span class="prono-label">🔥 Sélection Chauds + Ligne Chaude (Ligne ' + (ligneChaudeIdx + 1) + ')</span><div class="balls-row">' +
         bF.map(function(n) { return '<div class="ball bleu">' + n + '</div>'; }).join("") +
         '<div class="sep"></div>' +
         jF.map(function(n) { return '<div class="ball jaune">' + n + '</div>'; }).join("") +
         '</div></div>' +
-        '<div class="prono-line"><span class="prono-label">⏳ Sélection Écarts / Retards</span><div class="balls-row">' +
+        '<div class="prono-line"><span class="prono-label">❄️ Sélection Froids / Écarts</span><div class="balls-row">' +
         bR.map(function(n) { return '<div class="ball bleu">' + n + '</div>'; }).join("") +
         '<div class="sep"></div>' +
         jR.map(function(n) { return '<div class="ball jaune">' + n + '</div>'; }).join("") +
+        '</div></div>' +
+        '<div class="prono-line synthese"><span class="prono-label">⚖️ Synthèse Mixte (Chauds + Froids équilibrés)</span><div class="balls-row">' +
+        bMix.map(function(n) { return '<div class="ball bleu">' + n + '</div>'; }).join("") +
+        '<div class="sep"></div>' +
+        jMix.map(function(n) { return '<div class="ball jaune">' + n + '</div>'; }).join("") +
         '</div></div>';
     }
 
