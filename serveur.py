@@ -1,100 +1,84 @@
-import os, re, time, requests
+import os, json, time, threading, re, requests
 from bs4 import BeautifulSoup
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify
 from flask_cors import CORS
 
 app = Flask(__name__)
 CORS(app)
 
-DOSSIER = os.path.dirname(os.path.abspath(__file__))
+FICHIER_DB = "historique_amigo.json"
+URL_SOURCE = "https://www.reducmiz.com/resultat_fdj.php?jeu=amigo&nb=500"
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Cache-Control": "no-cache, no-store, must-revalidate",
-    "Pragma": "no-cache",
-    "Expires": "0"
-}
+def charger_db():
+    if os.path.exists(FICHIER_DB):
+        try:
+            with open(FICHIER_DB, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
+    return []
 
-tirages_db = []
-dernier_info = ""
+def sauvegarder_db(data):
+    with open(FICHIER_DB, "w", encoding="utf-8") as f:
+        json.dump(data, f)
 
-def extraire_depuis_url(url, nom_source):
+def extraire_nums(item):
+    return item["nums"] if isinstance(item, dict) else item
+
+tirages_db = charger_db()
+
+def lire_vrais_tirages():
     try:
-        r = requests.get(url, headers=HEADERS, timeout=10)
+        r = requests.get(URL_SOURCE, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
         if r.status_code != 200:
-            return [], "", 0
+            return []
         txt = BeautifulSoup(r.text, "html.parser").get_text(" ", strip=True)
-
-        # Format 1 : Numéro de tirage + HH:MM + 12 boules (LesBonsNumeros / Tirage-Gagnant)
-        motif = r'\b(\d{1,3})\s+(\d{2}:\d{2})\s+((?:(?:[1-9]|1[0-9]|2[0-8])\s+){11}(?:[1-9]|1[0-9]|2[0-8]))\b'
-        blocs = re.findall(motif, txt)
-        if blocs:
-            resultats = []
-            info_recent = ""
-            max_num = 0
-            for idx, (num_tirage, heure_tirage, boules_str) in enumerate(blocs):
-                nums = [int(n) for n in boules_str.split()]
-                if len(nums) == 12 and len(set(nums)) == 12:
-                    if idx == 0:
-                        max_num = int(num_tirage)
-                        info_recent = f"Tirage n°{num_tirage} à {heure_tirage} ({nom_source})"
-                    resultats.append(nums)
-            return list(reversed(resultats)), info_recent, max_num
-
-        # Format 2 : ReducMiz (7 bleus + 5 jaunes)
-        motif_rm = r"numéros bleus\s+([\d\s]{10,30})\s+numéros jaunes\s+([\d\s]{8,25})"
-        trouves_rm = re.findall(motif_rm, txt)
-        if trouves_rm:
-            resultats = []
-            for bleus_str, jaunes_str in reversed(trouves_rm):
-                bleus = [int(n) for n in bleus_str.split() if n.isdigit()]
-                jaunes = [int(n) for n in jaunes_str.split() if n.isdigit()]
-                nums = bleus + jaunes
-                if len(nums) == 12 and len(set(nums)) == 12 and all(1 <= n <= 28 for n in nums):
-                    resultats.append(nums)
-            return resultats, f"Direct ({nom_source})", len(resultats)
-
-        return [], "", 0
+        motif = r"(?:Tirage\s*n°?\s*([A-Za-z0-9-]+)\s*)?numéros bleus\s+([\d\s]{10,30})\s+numéros jaunes\s+([\d\s]{8,25})"
+        trouves = re.findall(motif, txt, flags=re.IGNORECASE)
+        resultats = []
+        for numero, bleus_str, jaunes_str in reversed(trouves):
+            bleus = [int(n) for n in bleus_str.split() if n.isdigit()]
+            jaunes = [int(n) for n in jaunes_str.split() if n.isdigit()]
+            nums = bleus + jaunes
+            if len(nums) == 12 and len(set(nums)) == 12 and all(1 <= n <= 28 for n in nums):
+                resultats.append({
+                    "numero": numero.strip() if numero else None,
+                    "nums": nums
+                })
+        return resultats
     except Exception as e:
-        print(f"[{nom_source}] Erreur :", e)
-        return [], "", 0
+        print("Erreur récupération :", e)
+        return []
 
-def actualiser():
-    global tirages_db, dernier_info
-    sources = [
-        ("https://lesbonsnumeros.com" + "/amigo/", "LBN"),
-        ("https://tirage-gagnant.com" + "/amigo/resultats/", "TG"),
-        ("https://reducmiz.com" + "/resultat_fdj.php?jeu=amigo&nb=200", "RM")
-    ]
-
-    meilleur_liste = []
-    meilleur_info = ""
-    meilleur_score = -1
-
-    for url, nom in sources:
-        liste, info, num_tirage = extraire_depuis_url(url, nom)
-        if liste and num_tirage > meilleur_score:
-            meilleur_score = num_tirage
-            meilleur_liste = liste
-            meilleur_info = info
-
-    if meilleur_liste:
-        tirages_db = meilleur_liste
-        dernier_info = meilleur_info
-
-@app.route("/")
-def accueil():
-    return send_from_directory(DOSSIER, "index.html")
+def boucle_auto():
+    global tirages_db
+    while True:
+        nouveaux = lire_vrais_tirages()
+        recent_nums = [extraire_nums(x) for x in tirages_db[-50:]]
+        ajouts = 0
+        for t in nouveaux:
+            if not tirages_db or t["nums"] not in recent_nums:
+                tirages_db.append(t)
+                recent_nums.append(t["nums"])
+                ajouts += 1
+        if ajouts > 0:
+            sauvegarder_db(tirages_db)
+            print(f"+{ajouts} vrai(s) tirage(s) enregistré(s) ! Total en mémoire : {len(tirages_db)}")
+        else:
+            print(f"À jour. Total en mémoire : {len(tirages_db)} tirages.")
+        time.sleep(300)
 
 @app.route("/api/tirages")
 def api():
-    actualiser()
+    dernier = tirages_db[-1] if tirages_db else None
+    dernier_numero = dernier["numero"] if isinstance(dernier, dict) else None
     return jsonify({
         "total": len(tirages_db),
-        "tirages": tirages_db,
-        "dernier_info": dernier_info
+        "dernier_numero": dernier_numero,
+        "tirages": tirages_db
     })
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port)
+    threading.Thread(target=boucle_auto, daemon=True).start()
+    print("Serveur Amigo Live démarré sur http://localhost:5000")
+    app.run(port=5000)
