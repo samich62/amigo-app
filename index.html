@@ -50,14 +50,31 @@
     .filters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
     .filters button.active { background: var(--blue); border-color: var(--blue-glow); }
 
-    .grid-28 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-    .cell {
-      background: #0f172a; border: 1px solid var(--card-light); border-radius: 8px;
-      padding: 6px 2px; text-align: center;
+    .lignes-wrapper { display: flex; flex-direction: column; gap: 8px; }
+    .ligne-row {
+      display: grid; grid-template-columns: 74px 1fr; gap: 6px; align-items: center;
+      background: #0b1220; padding: 6px; border-radius: 10px; border: 1px solid #1e293b;
     }
-    .cell .num { font-size: 0.95rem; font-weight: 800; display: block; }
-    .cell .freq { font-size: 0.65rem; color: var(--muted); display: block; margin-top: 2px; }
-    .cell.hot { border-color: #eab308; background: rgba(234, 179, 8, 0.14); }
+    .ligne-row.hot-line { border-color: #f97316; background: rgba(249, 115, 22, 0.10); }
+    .ligne-info { display: flex; flex-direction: column; gap: 3px; }
+    .ligne-name { font-size: 0.78rem; font-weight: 800; color: #e2e8f0; }
+    .ligne-stat { font-size: 0.68rem; color: var(--muted); }
+    .ligne-badge {
+      display: inline-block; font-size: 0.64rem; font-weight: 800; padding: 2px 5px;
+      border-radius: 4px; width: fit-content;
+    }
+    .badge-hot { background: rgba(249, 115, 22, 0.25); color: #fb923c; border: 1px solid #f97316; }
+    .badge-norm { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; }
+    .badge-cold { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
+
+    .ligne-cells { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .cell {
+      background: #0f172a; border: 1px solid var(--card-light); border-radius: 7px;
+      padding: 5px 1px; text-align: center;
+    }
+    .cell .num { font-size: 0.9rem; font-weight: 800; display: block; }
+    .cell .freq { font-size: 0.60rem; color: var(--muted); display: block; margin-top: 2px; }
+    .cell.hot { border-color: #eab308; background: rgba(234, 179, 8, 0.15); }
     .cell.cold { border-color: #38bdf8; background: rgba(56, 189, 248, 0.10); }
 
     .prono-box { display: flex; flex-direction: column; gap: 10px; }
@@ -104,7 +121,7 @@
 
   <div class="card">
     <div class="card-header">
-      <span class="card-title" id="titre-grille">Grille & Fréquences ( 0 / 0 tirages )</span>
+      <span class="card-title" id="titre-grille">Grille & Tendance 4 Lignes ( 0 / 0 )</span>
     </div>
     <div class="filters">
       <button id="f-all" class="active" onclick="setFiltre('all')">Tout</button>
@@ -112,7 +129,7 @@
       <button id="f-50" onclick="setFiltre(50)">50 derniers</button>
       <button id="f-20" onclick="setFiltre(20)">20 derniers</button>
     </div>
-    <div id="grille-28" class="grid-28"></div>
+    <div id="grille-4-lignes" class="lignes-wrapper"></div>
   </div>
 
   <div class="card">
@@ -204,18 +221,27 @@
       const zoneDer = document.getElementById("dernier-tirage-box");
       const badge = document.getElementById("dernier-numero");
       const titreG = document.getElementById("titre-grille");
-      const grille = document.getElementById("grille-28");
+      const grille = document.getElementById("grille-4-lignes");
       const prono = document.getElementById("pronostics-box");
+
+      const lignesDef = [
+        { idx: 0, nom: "Ligne 1", min: 1, max: 7 },
+        { idx: 1, nom: "Ligne 2", min: 8, max: 14 },
+        { idx: 2, nom: "Ligne 3", min: 15, max: 21 },
+        { idx: 3, nom: "Ligne 4", min: 22, max: 28 }
+      ];
 
       if (listeTirages.length === 0) {
         badge.textContent = "N° --";
         zoneDer.innerHTML = '<span class="empty-msg">En attente de tirage...</span>';
-        titreG.textContent = "Grille & Fréquences ( 0 / 0 tirages )";
-        let h = "";
-        for (let i = 1; i <= 28; i++) {
-          h += '<div class="cell"><span class="num">' + i + '</span><span class="freq">0x</span></div>';
-        }
-        grille.innerHTML = h;
+        titreG.textContent = "Grille & Tendance 4 Lignes ( 0 / 0 )";
+        grille.innerHTML = lignesDef.map(function(lg) {
+          let cells = "";
+          for (let n = lg.min; n <= lg.max; n++) {
+            cells += '<div class="cell"><span class="num">' + n + '</span><span class="freq">0x</span></div>';
+          }
+          return '<div class="ligne-row"><div class="ligne-info"><span class="ligne-name">' + lg.nom + '</span><span class="ligne-stat">0 sorties</span></div><div class="ligne-cells">' + cells + '</div></div>';
+        }).join("");
         prono.innerHTML = '<span class="empty-msg">Chargez ou ajoutez des tirages pour calculer les pronostics.</span>';
         return;
       }
@@ -229,37 +255,73 @@
       zoneDer.innerHTML = bHTML + '<div class="sep"></div>' + jHTML;
 
       const sub = filtre === "all" ? listeTirages : listeTirages.slice(0, Number(filtre));
-      titreG.textContent = "Grille & Fréquences ( " + sub.length + " / " + listeTirages.length + " tirages )";
+      titreG.textContent = "Grille & Tendance 4 Lignes ( " + sub.length + " / " + listeTirages.length + " )";
 
       const fT = new Array(29).fill(0);
       const fB = new Array(29).fill(0);
       const fJ = new Array(29).fill(0);
+      const totauxLignes = [0, 0, 0, 0];
 
       sub.forEach(function(t) {
-        (t.bleus || []).forEach(function(n) { if (n >= 1 && n <= 28) { fT[n]++; fB[n]++; } });
-        (t.jaunes || []).forEach(function(n) { if (n >= 1 && n <= 28) { fT[n]++; fJ[n]++; } });
+        (t.bleus || []).forEach(function(n) {
+          if (n >= 1 && n <= 28) {
+            fT[n]++; fB[n]++;
+            totauxLignes[Math.floor((n - 1) / 7)]++;
+          }
+        });
+        (t.jaunes || []).forEach(function(n) {
+          if (n >= 1 && n <= 28) {
+            fT[n]++; fJ[n]++;
+            totauxLignes[Math.floor((n - 1) / 7)]++;
+          }
+        });
       });
 
       const maxF = Math.max.apply(null, fT.slice(1));
       const minF = Math.min.apply(null, fT.slice(1));
+      const maxLigne = Math.max.apply(null, totauxLignes);
+      const minLigne = Math.min.apply(null, totauxLignes);
+      const totalBoules = sub.length * 12;
 
-      let gHTML = "";
-      for (let n = 1; n <= 28; n++) {
-        const f = fT[n];
-        let c = "cell";
-        if (maxF > 0 && f >= maxF - 1) c += " hot";
-        else if (f <= minF + 1 && sub.length >= 5) c += " cold";
-        gHTML += '<div class="' + c + '"><span class="num">' + n + '</span><span class="freq">' + f + 'x (B:' + fB[n] + ' J:' + fJ[n] + ')</span></div>';
-      }
-      grille.innerHTML = gHTML;
+      grille.innerHTML = lignesDef.map(function(lg) {
+        const totL = totauxLignes[lg.idx];
+        const pct = totalBoules > 0 ? Math.round((totL / totalBoules) * 100) : 0;
+        const isHotLine = maxLigne > minLigne && totL === maxLigne;
+        const isColdLine = maxLigne > minLigne && totL === minLigne;
 
+        let badgeHTML = '<span class="ligne-badge badge-norm">Neutre (' + pct + '%)</span>';
+        if (isHotLine) badgeHTML = '<span class="ligne-badge badge-hot">🔥 Chaude (' + pct + '%)</span>';
+        else if (isColdLine) badgeHTML = '<span class="ligne-badge badge-cold">❄️ Froide (' + pct + '%)</span>';
+
+        let cells = "";
+        for (let n = lg.min; n <= lg.max; n++) {
+          const f = fT[n];
+          let c = "cell";
+          if (maxF > 0 && f >= maxF - 1) c += " hot";
+          else if (f <= minF + 1 && sub.length >= 5) c += " cold";
+          cells += '<div class="' + c + '"><span class="num">' + n + '</span><span class="freq">' + f + 'x (B:' + fB[n] + ')</span></div>';
+        }
+
+        return '<div class="ligne-row' + (isHotLine ? ' hot-line' : '') + '">' +
+          '<div class="ligne-info">' +
+            '<span class="ligne-name">' + lg.nom + '</span>' +
+            '<span class="ligne-stat">' + totL + ' sorties</span>' +
+            badgeHTML +
+          '</div>' +
+          '<div class="ligne-cells">' + cells + '</div>' +
+        '</div>';
+      }).join("");
+
+      // Calcul des pronostics avec bonus sur la ligne la plus chaude
+      const ligneChaudeIdx = totauxLignes.indexOf(maxLigne);
       const sc = [];
       for (let n = 1; n <= 28; n++) {
         let ec = sub.findIndex(function(t) {
           return (t.bleus || []).includes(n) || (t.jaunes || []).includes(n);
         });
         if (ec === -1) ec = sub.length;
-        sc.push({ n: n, sF: fT[n] * 2 + fB[n], sR: ec * 2 + fT[n] });
+        const bonusLigne = (Math.floor((n - 1) / 7) === ligneChaudeIdx) ? 2 : 0;
+        sc.push({ n: n, sF: fT[n] * 2 + fB[n] + bonusLigne, sR: ec * 2 + fT[n] });
       }
 
       const tF = sc.slice().sort(function(a, b) { return b.sF - a.sF; }).slice(0, 12).map(function(x) { return x.n; });
@@ -271,7 +333,7 @@
       const jR = tR.slice(7, 12).sort(function(a, b) { return a - b; });
 
       prono.innerHTML =
-        '<div class="prono-line"><span class="prono-label">🔥 Sélection Fréquences (Chauds)</span><div class="balls-row">' +
+        '<div class="prono-line"><span class="prono-label">🔥 Sélection Fréquences + Ligne Chaude (Ligne ' + (ligneChaudeIdx + 1) + ')</span><div class="balls-row">' +
         bF.map(function(n) { return '<div class="ball bleu">' + n + '</div>'; }).join("") +
         '<div class="sep"></div>' +
         jF.map(function(n) { return '<div class="ball jaune">' + n + '</div>'; }).join("") +
