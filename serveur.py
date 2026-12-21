@@ -71,7 +71,7 @@ def boucle_auto():
 @app.route("/api/tirages")
 def api():
     dernier = tirages_db[-1] if tirages_db else None
-    dernier_numero = dernier["numero"] if isinstance(dernier, dict) else None
+    dernier_numero = dernier.get("numero") if isinstance(dernier, dict) else None
     return jsonify({
         "total": len(tirages_db),
         "dernier_numero": dernier_numero,
@@ -81,4 +81,4 @@ def api():
 if __name__ == "__main__":
     threading.Thread(target=boucle_auto, daemon=True).start()
     print("Serveur Amigo Live démarré sur http://localhost:5000")
-    app.run(port=5000)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
