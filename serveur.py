@@ -5,6 +5,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import requests
 from bs4 import BeautifulSoup
@@ -14,22 +15,25 @@ from flask_cors import CORS
 app = Flask(__name__, static_folder=".")
 CORS(app)
 
+PARIS_TZ = ZoneInfo("Europe/Paris")
 DATA_FILE = "historique_amigo.json"
-CACHE_TTL_SEC = 12.0
-FORCE_TIMEOUT_SEC = 4.5
+CACHE_TTL_SEC = 8.0
 
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     ),
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8",
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+    "Cache-Control": "no-cache",
+    "Pragma": "no-cache",
 }
 
 SOURCE_PRIORITY = {
-    "ReducMiz": 3,
-    "FDJ": 2,
+    "Manuel": 4,
+    "FDJ": 3,
+    "ReducMiz": 2,
     "LBN": 1,
 }
 
@@ -38,8 +42,11 @@ _mem_cache = {
     "ts": 0.0,
     "tirages": [],
     "refreshing": False,
-    "last_refresh_event": threading.Event(),
 }
+
+
+def now_paris():
+    return datetime.now(PARIS_TZ)
 
 
 def charger_cache():
@@ -120,19 +127,13 @@ def _score_qualite(t):
 def _fusionner_tirages(base_items, new_items):
     merged = {}
     for item in base_items:
-        if not isinstance(item, dict):
-            continue
-        item_id = item.get("id")
-        if not item_id:
-            continue
-        merged[item_id] = item
+        if isinstance(item, dict) and item.get("id"):
+            merged[item["id"]] = item
 
     for item in new_items:
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or not item.get("id"):
             continue
-        item_id = item.get("id")
-        if not item_id:
-            continue
+        item_id = item["id"]
         existant = merged.get(item_id)
         if existant is None:
             merged[item_id] = item
@@ -154,8 +155,9 @@ def _fusionner_tirages(base_items, new_items):
 
 
 def source_reducmiz():
-    url = "https://www.reducmiz.com/resultat_fdj.php?jeu=amigo&nb=100"
-    r = requests.get(url, headers=HEADERS, timeout=4.5)
+    ts = int(time.time())
+    url = f"https://www.reducmiz.com/resultat_fdj.php?jeu=amigo&nb=100&_={ts}"
+    r = requests.get(url, headers=HEADERS, timeout=5.0)
     r.raise_for_status()
     soup = BeautifulSoup(r.text, "html.parser")
     texte = soup.get_text(" ", strip=True)
@@ -184,41 +186,62 @@ def source_reducmiz():
 
 
 def source_fdj():
-    url = "https://www.fdj.fr/jeux-de-tirage/amigo/resultats"
-    r = requests.get(url, headers=HEADERS, timeout=4.5)
+    ts = int(time.time())
+    url = f"https://www.fdj.fr/jeux-de-tirage/amigo/resultats?_={ts}"
+    r = requests.get(url, headers=HEADERS, timeout=5.0)
     r.raise_for_status()
-    soup = BeautifulSoup(r.text, "html.parser")
-    texte = soup.get_text(" ", strip=True)
 
-    today_str = datetime.now().strftime("%d/%m/%Y")
-    pattern = re.compile(r"Tirage\s+n°\s*(\d+)\s+(?:(\d{2}:\d{2})\s+)?((?:\d+\s+){12})")
+    today_str = now_paris().strftime("%d/%m/%Y")
     tirages = []
-    for m in pattern.finditer(texte):
-        num_fmt = m.group(1).zfill(3)
-        heure_str = m.group(2) or calculer_heure_theorique(num_fmt)
-        nums = [int(x) for x in m.group(3).split() if x.isdigit() and 1 <= int(x) <= 28]
-        if len(nums) >= 12:
-            tirages.append({
-                "id": f"{today_str}_{num_fmt}",
-                "numero": num_fmt,
-                "date": today_str,
-                "heure": heure_str,
-                "bleus": sorted(nums[:7]),
-                "jaunes": sorted(nums[7:12]),
-                "source": "FDJ",
-            })
+
+    soup = BeautifulSoup(r.text, "html.parser")
+    next_script = soup.find("script", id="__NEXT_DATA__")
+    if next_script and next_script.string:
+        raw_json = next_script.string
+        for m in re.finditer(r'"drawNumber"\s*:\s*"?(\d{1,3})"?.*?"numbers"\s*:\s*\[([^\]]+)\]', raw_json):
+            num_fmt = m.group(1).zfill(3)
+            nums = [int(x) for x in re.findall(r"\d+", m.group(2)) if 1 <= int(x) <= 28]
+            if len(nums) >= 12:
+                tirages.append({
+                    "id": f"{today_str}_{num_fmt}",
+                    "numero": num_fmt,
+                    "date": today_str,
+                    "heure": calculer_heure_theorique(num_fmt),
+                    "bleus": sorted(nums[:7]),
+                    "jaunes": sorted(nums[7:12]),
+                    "source": "FDJ",
+                })
+
+    if not tirages:
+        texte = soup.get_text(" ", strip=True)
+        pattern = re.compile(r"Tirage\s+n°\s*(\d+)\s+(?:(\d{2}:\d{2})\s+)?((?:\d+\s+){12})")
+        for m in pattern.finditer(texte):
+            num_fmt = m.group(1).zfill(3)
+            heure_str = m.group(2) or calculer_heure_theorique(num_fmt)
+            nums = [int(x) for x in m.group(3).split() if x.isdigit() and 1 <= int(x) <= 28]
+            if len(nums) >= 12:
+                tirages.append({
+                    "id": f"{today_str}_{num_fmt}",
+                    "numero": num_fmt,
+                    "date": today_str,
+                    "heure": heure_str,
+                    "bleus": sorted(nums[:7]),
+                    "jaunes": sorted(nums[7:12]),
+                    "source": "FDJ",
+                })
     return tirages
 
 
 def source_secretsdujeu():
-    url = "https://www.lesbonsnumeros.com/amigo/resultats/"
-    r = requests.get(url, headers=HEADERS, timeout=4.5)
+    ts = int(time.time())
+    url = f"https://www.lesbonsnumeros.com/amigo/resultats/?_={ts}"
+    r = requests.get(url, headers=HEADERS, timeout=5.0)
     r.raise_for_status()
     soup = BeautifulSoup(r.text, "html.parser")
     texte = soup.get_text(" ", strip=True)
 
-    today_str = datetime.now().strftime("%d/%m/%Y")
-    pattern = re.compile(r"Tirage\s*(?:n°|#)?\s*(\d{1,3})[^\d]{1,25}((?:\d{1,2}[^\d]{1,5}){12})")
+    today_str = now_paris().strftime("%d/%m/%Y")
+    pattern = re.compile(r"Tirage\s*(?:n°|#)?\s*(\d{1,3})[^\d]{1,30}((?:\d{1,2}[^\d]{1,6}){12})")
     tirages = []
     for m in pattern.finditer(texte):
         num_fmt = m.group(1).zfill(3)
@@ -240,10 +263,10 @@ def recuperer_toutes_sources():
     anciens = charger_cache()
     nouveaux = []
 
-    sources = [source_reducmiz, source_fdj, source_secretsdujeu]
+    sources = [source_fdj, source_reducmiz, source_secretsdujeu]
     with ThreadPoolExecutor(max_workers=3) as executor:
         futures = [executor.submit(fn) for fn in sources]
-        for future in as_completed(futures, timeout=6.5):
+        for future in as_completed(futures, timeout=7.0):
             try:
                 res = future.result()
                 if res:
@@ -257,9 +280,92 @@ def recuperer_toutes_sources():
     return liste_finale
 
 
-def _actualiser_en_fond():
+def _actualiser_maintenant():
+    with _mem_lock:
+        if _mem_cache["refreshing"]:
+            return _mem_cache["tirages"]
+        _mem_cache["refreshing"] = True
+
     try:
         fraiches = recuperer_toutes_sources()
         with _mem_lock:
             if fraiches:
-                _mem_cache["tirages"] = _fusionner_tirages(_mem_cache["tirages"], fra
+                _mem_cache["tirages"] = _fusionner_tirages(_mem_cache["tirages"], fraiches)
+            elif not _mem_cache["tirages"]:
+                _mem_cache["tirages"] = charger_cache()
+            _mem_cache["ts"] = time.time()
+            return _mem_cache["tirages"]
+    finally:
+        with _mem_lock:
+            _mem_cache["refreshing"] = False
+
+
+@app.route("/")
+def index():
+    return send_from_directory(".", "index.html")
+
+
+@app.route("/api/tirages", methods=["GET"])
+def api_tirages():
+    force = request.args.get("force") == "1"
+    now = time.time()
+
+    with _mem_lock:
+        cache_valide = (
+            not force
+            and len(_mem_cache["tirages"]) > 0
+            and (now - _mem_cache["ts"]) < CACHE_TTL_SEC
+        )
+        if cache_valide:
+            tirages = list(_mem_cache["tirages"])
+        else:
+            tirages = None
+
+    if tirages is None:
+        tirages = _actualiser_maintenant()
+
+    resp = jsonify({
+        "ok": True,
+        "count": len(tirages),
+        "server_time": now_paris().strftime("%H:%M:%S"),
+        "tirages": tirages[:300],
+    })
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
+
+
+@app.route("/api/manuel", methods=["POST"])
+def api_manuel():
+    payload = request.get_json(silent=True) or {}
+    nums = [int(x) for x in payload.get("numeros", []) if isinstance(x, int) and 1 <= x <= 28]
+    if len(nums) < 12:
+        return jsonify({"ok": False, "error": "12 numéros requis"}), 400
+
+    maintenant = now_paris()
+    date_str = maintenant.strftime("%d/%m/%Y")
+    minutes_depuis_6h = (maintenant.hour * 60 + maintenant.minute) - (6 * 60)
+    num_estime = max(1, min(250, (minutes_depuis_6h // 5) + 1))
+    num_fmt = str(payload.get("numero") or num_estime).zfill(3)
+    heure_str = calculer_heure_theorique(num_fmt) or maintenant.strftime("%H:%M")
+
+    nouveau = {
+        "id": f"{date_str}_{num_fmt}",
+        "numero": num_fmt,
+        "date": date_str,
+        "heure": heure_str,
+        "bleus": sorted(nums[:7]),
+        "jaunes": sorted(nums[7:12]),
+        "source": "Manuel",
+    }
+
+    with _mem_lock:
+        _mem_cache["tirages"] = _fusionner_tirages(_mem_cache["tirages"], [nouveau])
+        sauvegarder_cache(_mem_cache["tirages"])
+        tirages = list(_mem_cache["tirages"])
+
+    return jsonify({"ok": True, "tirages": tirages[:300]})
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
