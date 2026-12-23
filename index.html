@@ -61,7 +61,8 @@
     .ball.jaune { background: radial-gradient(circle at 30% 30%, #fde047, #ca8a04); color: var(--yellow-text); }
     .sep { width: 2px; height: 24px; background: var(--card-light); margin: 0 2px; }
 
-    .filters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .filters { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 10px; }
+    .filters button { font-size: 0.76rem; padding: 9px 2px; }
     .filters button.active { background: var(--blue); border-color: var(--blue-glow); }
 
     .lignes-wrapper { display: flex; flex-direction: column; gap: 8px; }
@@ -139,9 +140,10 @@
     <span id="badge-continuite" class="continuite-badge continuite-ok" style="display:none;"></span>
     <div class="filters">
       <button id="f-all" class="active" onclick="setFiltre('all')">Tout</button>
-      <button id="f-100" onclick="setFiltre(100)">100 derniers</button>
-      <button id="f-50" onclick="setFiltre(50)">50 derniers</button>
-      <button id="f-20" onclick="setFiltre(20)">20 derniers</button>
+      <button id="f-100" onclick="setFiltre(100)">100</button>
+      <button id="f-50" onclick="setFiltre(50)">50</button>
+      <button id="f-20" onclick="setFiltre(20)">20</button>
+      <button id="f-10" onclick="setFiltre(10)">10</button>
     </div>
     <div id="grille-4-lignes" class="lignes-wrapper"></div>
   </div>
