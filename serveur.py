@@ -138,7 +138,6 @@ def _fusionner_tirages(base_items, new_items):
             merged[item_id] = item
             continue
 
-        # Ne pas écraser une entrée plus complète/prioritaire par un doublon pauvre
         if _score_qualite(item) >= _score_qualite(existant):
             copie = dict(item)
             if not copie.get("heure") and existant.get("heure"):
@@ -263,43 +262,4 @@ def _actualiser_en_fond():
         fraiches = recuperer_toutes_sources()
         with _mem_lock:
             if fraiches:
-                _mem_cache["tirages"] = _fusionner_tirages(_mem_cache["tirages"], fraiches)
-            _mem_cache["ts"] = time.monotonic()
-    finally:
-        with _mem_lock:
-            _mem_cache["refreshing"] = False
-            evt = _mem_cache["last_refresh_event"]
-            evt.set()
-
-
-def _declencher_refresh_si_besoin():
-    with _mem_lock:
-        if not _mem_cache["refreshing"]:
-            _mem_cache["refreshing"] = True
-            evt = threading.Event()
-            _mem_cache["last_refresh_event"] = evt
-            threading.Thread(target=_actualiser_en_fond, daemon=True).start()
-            return evt
-        return _mem_cache["last_refresh_event"]
-
-
-@app.route("/")
-def index():
-    return send_from_directory(".", "index.html")
-
-
-@app.route("/ping")
-def ping():
-    return jsonify({"status": "ok"})
-
-
-@app.route("/api/tirages", methods=["GET"])
-def get_tirages():
-    force = request.args.get("force") == "1"
-    now = time.monotonic()
-
-    with _mem_lock:
-        if not _mem_cache["tirages"]:
-            _mem_cache["tirages"] = _fusionner_tirages([], charger_cache())
-        age = now - _mem_cache["ts"]
-        is_empty = len(_mem_cache["tirages"])
+                _mem_cache["tirages"] = _fusionner_tirages(_mem_cache["tirages"], fra
