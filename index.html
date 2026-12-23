@@ -149,11 +149,27 @@
       } catch (e) {
         listeTirages = [];
       }
+      trierTirages();
       render();
     }
 
     function sauvegarderLocal() {
       localStorage.setItem(KEY, JSON.stringify(listeTirages.slice(0, 500)));
+    }
+
+    function cleTirage(t) {
+      const m = String(t.date || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      const d = m ? Number(m[3]) * 10000 + Number(m[2]) * 100 + Number(m[1]) : 0;
+      const hm = String(t.heure || "").match(/^(\d{1,2}):(\d{2})$/);
+      const h = hm ? Number(hm[1]) * 60 + Number(hm[2]) : -1;
+      const num = parseInt(String(t.numero || "0").replace(/\D/g, ""), 10) || 0;
+      return d * 1000000 + h * 1000 + num;
+    }
+
+    function trierTirages() {
+      listeTirages.sort(function(a, b) {
+        return cleTirage(b) - cleTirage(a);
+      });
     }
 
     function deduireHeureTirage(t) {
@@ -178,20 +194,25 @@
       try {
         const ctrl = new AbortController();
         const tmo = setTimeout(function() { ctrl.abort(); }, 15000);
-        const res = await fetch("/api/tirages", { signal: ctrl.signal });
+        const url = manuel
+          ? "/api/tirages?force=1&_=" + Date.now()
+          : "/api/tirages?_=" + Date.now();
+        const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
         clearTimeout(tmo);
 
         const data = await res.json();
         if (data.tirages && data.tirages.length > 0) {
           const map = new Map();
-          listeTirages.forEach(function(t) { map.set(t.id, t); });
-          data.tirages.forEach(function(t) { map.set(t.id, t); });
-
-          listeTirages = Array.from(map.values()).sort(function(a, b) {
-            const d = (b.date || "").localeCompare(a.date || "");
-            if (d !== 0 && a.date !== "Aujourd'hui" && b.date !== "Aujourd'hui") return d;
-            return String(b.numero || "").localeCompare(String(a.numero || ""));
+          listeTirages.forEach(function(t) {
+            if (t.source !== "CSV") map.set(t.id, t);
           });
+          data.tirages.forEach(function(t) { map.set(t.id, t); });
+          listeTirages.forEach(function(t) {
+            if (t.source === "CSV") map.set(t.id, t);
+          });
+
+          listeTirages = Array.from(map.values());
+          trierTirages();
 
           sauvegarderLocal();
           render();
@@ -389,6 +410,7 @@
             }
           }
         });
+        trierTirages();
         sauvegarderLocal();
         render();
         alert(cnt + " tirages importés.");
@@ -406,6 +428,11 @@
 
     chargerLocal();
     synchroniserServeur(false);
+    setInterval(function() {
+      if (document.visibilityState === "visible") {
+        synchroniserServeur(false);
+      }
+    }, 45000);
   </script>
 </body>
 </html>
