@@ -24,7 +24,7 @@
     .status.ok { color: #34d399; border: 1px solid #059669; }
     .status.loading { color: #fbbf24; border: 1px solid #d97706; }
 
-    .toolbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .toolbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
     button {
       background: var(--card); color: var(--text); border: 1px solid var(--card-light);
       padding: 10px 6px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
@@ -32,6 +32,13 @@
     button:active { transform: scale(0.96); }
     button.primary { background: var(--blue); border-color: var(--blue-glow); }
     button.danger { color: #fca5a5; border-color: #7f1d1d; }
+
+    .direct-bar { display: flex; gap: 6px; margin-bottom: 14px; }
+    .direct-bar input {
+      flex: 1; background: #0b1220; color: var(--text); border: 1px solid var(--card-light);
+      border-radius: 8px; padding: 9px 10px; font-size: 0.8rem;
+    }
+    .direct-bar button { padding: 9px 14px; }
 
     .card { background: var(--card); border-radius: 12px; padding: 12px; margin-bottom: 14px; border: 1px solid #293548; }
     .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px; }
@@ -102,6 +109,12 @@
   </div>
   <input type="file" id="input-csv" accept=".csv,.txt" style="display:none" onchange="importerCSV(event)" />
 
+  <div class="direct-bar">
+    <input id="input-direct" type="text" placeholder="Direct TV : 7 bleus + 5 jaunes (ex: 2 5 8 11 14 19 25 3 9 12 20 27)"
+           onkeydown="if(event.key==='Enter') ajouterDirect()" />
+    <button class="primary" onclick="ajouterDirect()">⚡ OK</button>
+  </div>
+
   <div class="card">
     <div class="card-header">
       <span class="card-title">Dernier tirage</span>
@@ -141,6 +154,7 @@
     const KEY = "amigo_historique_v2";
     let listeTirages = [];
     let filtre = "all";
+    let premierReveil = true;
 
     function chargerLocal() {
       try {
@@ -189,11 +203,12 @@
     async function synchroniserServeur(manuel) {
       const st = document.getElementById("status-connexion");
       st.className = "status loading";
-      st.textContent = manuel ? "Actualisation..." : "Connexion...";
+      st.textContent = premierReveil ? "Réveil serveur..." : (manuel ? "Actualisation..." : "Synchro...");
 
       try {
         const ctrl = new AbortController();
-        const tmo = setTimeout(function() { ctrl.abort(); }, 15000);
+        const delai = premierReveil ? 45000 : 12000;
+        const tmo = setTimeout(function() { ctrl.abort(); }, delai);
         const url = manuel
           ? "/api/tirages?force=1&_=" + Date.now()
           : "/api/tirages?_=" + Date.now();
@@ -201,6 +216,8 @@
         clearTimeout(tmo);
 
         const data = await res.json();
+        premierReveil = false;
+
         if (data.tirages && data.tirages.length > 0) {
           const map = new Map();
           listeTirages.forEach(function(t) {
@@ -213,7 +230,6 @@
 
           listeTirages = Array.from(map.values());
           trierTirages();
-
           sauvegarderLocal();
           render();
           st.className = "status ok";
@@ -224,7 +240,56 @@
         }
       } catch (err) {
         st.className = "status";
-        st.textContent = listeTirages.length > 0 ? "Hors ligne (" + listeTirages.length + ")" : "Serveur en veille...";
+        st.textContent = premierReveil ? "Réveil lent, nouvelle tentative..." : "Hors ligne (" + listeTirages.length + ")";
+        if (premierReveil) {
+          setTimeout(function() { synchroniserServeur(false); }, 4000);
+        }
+      }
+    }
+
+    async function ajouterDirect() {
+      const inp = document.getElementById("input-direct");
+      const brut = inp.value.match(/\b([1-9]|1[0-9]|2[0-8])\b/g) || [];
+      const nums = [];
+      for (let i = 0; i < brut.length; i++) {
+        const v = Number(brut[i]);
+        if (!nums.includes(v)) nums.push(v);
+        if (nums.length === 12) break;
+      }
+      if (nums.length < 12) {
+        alert("Entre 12 numéros distincts entre 1 et 28 (7 bleus puis 5 jaunes).");
+        return;
+      }
+      inp.value = "";
+      try {
+        const res = await fetch("/api/manuel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ numeros: nums })
+        });
+        const data = await res.json();
+        if (data.ok && data.tirages) {
+          listeTirages = data.tirages;
+          trierTirages();
+          sauvegarderLocal();
+          render();
+        }
+      } catch (e) {
+        const d = new Date();
+        const ds = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
+        const hs = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+        listeTirages.unshift({
+          id: ds + "_MAN_" + Date.now(),
+          numero: "TV",
+          date: ds,
+          heure: hs,
+          bleus: nums.slice(0, 7).sort(function(a, b) { return a - b; }),
+          jaunes: nums.slice(7, 12).sort(function(a, b) { return a - b; }),
+          source: "Manuel"
+        });
+        trierTirages();
+        sauvegarderLocal();
+        render();
       }
     }
 
@@ -427,12 +492,24 @@
     }
 
     chargerLocal();
-    synchroniserServeur(false);
+    synchroniserServeur(true);
+
+    let dernierIdConnu = "";
     setInterval(function() {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState !== "visible") return;
+      const now = new Date();
+      const mod5 = now.getMinutes() % 5;
+      const sec = now.getSeconds();
+      const idActuel = listeTirages.length > 0 ? listeTirages[0].id : "";
+
+      const enFenetreChasse = (mod5 === 0 && sec >= 10) || (mod5 === 1 && sec <= 30);
+      if (enFenetreChasse && idActuel === dernierIdConnu) {
+        synchroniserServeur(true);
+      } else if (sec % 30 === 0) {
+        dernierIdConnu = idActuel;
         synchroniserServeur(false);
       }
-    }, 45000);
+    }, 6000);
   </script>
 </body>
 </html>
