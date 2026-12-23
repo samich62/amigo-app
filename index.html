@@ -24,7 +24,12 @@
     .status.ok { color: #34d399; border: 1px solid #059669; }
     .status.loading { color: #fbbf24; border: 1px solid #d97706; }
 
-    .toolbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .toolbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+    .direct-bar { display: flex; gap: 6px; margin-bottom: 14px; }
+    .direct-bar input {
+      flex: 1; background: #0b1220; color: #f8fafc; border: 1px solid #334155;
+      border-radius: 8px; padding: 9px 10px; font-size: 0.8rem;
+    }
     button {
       background: var(--card); color: var(--text); border: 1px solid var(--card-light);
       padding: 10px 6px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
@@ -33,19 +38,19 @@
     button.primary { background: var(--blue); border-color: var(--blue-glow); }
     button.danger { color: #fca5a5; border-color: #7f1d1d; }
 
-    .direct-bar { display: flex; gap: 6px; margin-bottom: 14px; }
-    .direct-bar input {
-      flex: 1; background: #0b1220; color: var(--text); border: 1px solid var(--card-light);
-      border-radius: 8px; padding: 9px 10px; font-size: 0.8rem;
-    }
-    .direct-bar button { padding: 9px 14px; }
-
     .card { background: var(--card); border-radius: 12px; padding: 12px; margin-bottom: 14px; border: 1px solid #293548; }
-    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px; }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px; flex-wrap: wrap; }
     .card-title { font-size: 0.92rem; font-weight: 700; color: #e2e8f0; }
     .badges-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .badge-num { background: #0f172a; color: #38bdf8; padding: 3px 8px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; border: 1px solid #0284c7; }
     .badge-heure { background: #0f172a; color: #fbbf24; padding: 3px 8px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; border: 1px solid #d97706; }
+
+    .continuite-badge {
+      font-size: 0.74rem; padding: 5px 9px; border-radius: 7px; margin-bottom: 10px;
+      display: block; font-weight: 600;
+    }
+    .continuite-ok { background: rgba(16, 185, 129, 0.12); color: #34d399; border: 1px solid #059669; }
+    .continuite-warn { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid #d97706; }
 
     .balls-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 36px; }
     .ball {
@@ -107,13 +112,12 @@
     <button onclick="document.getElementById('input-csv').click()">📂 CSV FDJ</button>
     <button class="danger" onclick="effacerTout()">🗑 Effacer</button>
   </div>
-  <input type="file" id="input-csv" accept=".csv,.txt" style="display:none" onchange="importerCSV(event)" />
-
   <div class="direct-bar">
     <input id="input-direct" type="text" placeholder="Direct TV : 7 bleus + 5 jaunes (ex: 2 5 8 11 14 19 25 3 9 12 20 27)"
            onkeydown="if(event.key==='Enter') ajouterDirect()" />
-    <button class="primary" onclick="ajouterDirect()">⚡ OK</button>
+    <button class="primary" style="padding:9px 12px;" onclick="ajouterDirect()">⚡ OK</button>
   </div>
+  <input type="file" id="input-csv" accept=".csv,.txt" style="display:none" onchange="importerCSV(event)" />
 
   <div class="card">
     <div class="card-header">
@@ -132,6 +136,7 @@
     <div class="card-header">
       <span class="card-title" id="titre-grille">Grille & Tendance 4 Lignes ( 0 / 0 )</span>
     </div>
+    <span id="badge-continuite" class="continuite-badge continuite-ok" style="display:none;"></span>
     <div class="filters">
       <button id="f-all" class="active" onclick="setFiltre('all')">Tout</button>
       <button id="f-100" onclick="setFiltre(100)">100 derniers</button>
@@ -156,10 +161,36 @@
     let filtre = "all";
     let premierReveil = true;
 
+    function normaliserNumero(numVal) {
+      const digits = String(numVal || "").replace(/\D/g, "");
+      if (!digits) return "000";
+      return String(parseInt(digits, 10)).padStart(3, "0");
+    }
+
+    function normaliserItem(t) {
+      if (!t || typeof t !== "object") return null;
+      const dateStr = String(t.date || "").trim();
+      const numFmt = normaliserNumero(t.numero);
+      const copie = Object.assign({}, t);
+      if (numFmt !== "000") copie.numero = numFmt;
+      if (dateStr && numFmt !== "000" && t.source !== "CSV") {
+        copie.id = dateStr + "_" + numFmt;
+      }
+      return copie;
+    }
+
     function chargerLocal() {
       try {
         const s = localStorage.getItem(KEY);
-        if (s) listeTirages = JSON.parse(s);
+        if (s) {
+          const brut = JSON.parse(s);
+          const map = new Map();
+          brut.forEach(function(raw) {
+            const item = normaliserItem(raw);
+            if (item && item.id) map.set(item.id, item);
+          });
+          listeTirages = Array.from(map.values());
+        }
       } catch (e) {
         listeTirages = [];
       }
@@ -174,10 +205,10 @@
     function cleTirage(t) {
       const m = String(t.date || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
       const d = m ? Number(m[3]) * 10000 + Number(m[2]) * 100 + Number(m[1]) : 0;
+      const num = parseInt(String(t.numero || "0").replace(/\D/g, ""), 10) || 0;
       const hm = String(t.heure || "").match(/^(\d{1,2}):(\d{2})$/);
       const h = hm ? Number(hm[1]) * 60 + Number(hm[2]) : -1;
-      const num = parseInt(String(t.numero || "0").replace(/\D/g, ""), 10) || 0;
-      return d * 1000000 + h * 1000 + num;
+      return d * 1000000 + num * 1000 + Math.max(0, h);
     }
 
     function trierTirages() {
@@ -200,6 +231,23 @@
       return "--:--";
     }
 
+    function verifierContinuite(sub) {
+      const trous = [];
+      for (let i = 0; i < sub.length - 1; i++) {
+        const cur = sub[i];
+        const prev = sub[i + 1];
+        if (!cur.date || cur.date !== prev.date) continue;
+        const nCur = parseInt(String(cur.numero || "0").replace(/\D/g, ""), 10);
+        const nPrev = parseInt(String(prev.numero || "0").replace(/\D/g, ""), 10);
+        if (nCur > 0 && nPrev > 0 && (nCur - nPrev) > 1) {
+          for (let k = nPrev + 1; k < nCur; k++) {
+            trous.push("#" + String(k).padStart(3, "0") + " (" + cur.date + ")");
+          }
+        }
+      }
+      return trous;
+    }
+
     async function synchroniserServeur(manuel) {
       const st = document.getElementById("status-connexion");
       st.className = "status loading";
@@ -220,10 +268,14 @@
 
         if (data.tirages && data.tirages.length > 0) {
           const map = new Map();
-          listeTirages.forEach(function(t) {
-            if (t.source !== "CSV") map.set(t.id, t);
+          listeTirages.forEach(function(raw) {
+            const t = normaliserItem(raw);
+            if (t && t.source !== "CSV") map.set(t.id, t);
           });
-          data.tirages.forEach(function(t) { map.set(t.id, t); });
+          data.tirages.forEach(function(raw) {
+            const t = normaliserItem(raw);
+            if (t) map.set(t.id, t);
+          });
           listeTirages.forEach(function(t) {
             if (t.source === "CSV") map.set(t.id, t);
           });
@@ -269,7 +321,13 @@
         });
         const data = await res.json();
         if (data.ok && data.tirages) {
-          listeTirages = data.tirages;
+          const map = new Map();
+          listeTirages.forEach(function(t) { if (t.id) map.set(t.id, t); });
+          data.tirages.forEach(function(raw) {
+            const t = normaliserItem(raw);
+            if (t) map.set(t.id, t);
+          });
+          listeTirages = Array.from(map.values());
           trierTirages();
           sauvegarderLocal();
           render();
@@ -277,10 +335,12 @@
       } catch (e) {
         const d = new Date();
         const ds = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
+        const min6h = (d.getHours() * 60 + d.getMinutes()) - (6 * 60);
+        const numEst = String(Math.max(1, Math.min(250, Math.floor(min6h / 5) + 1))).padStart(3, "0");
         const hs = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
         listeTirages.unshift({
-          id: ds + "_MAN_" + Date.now(),
-          numero: "TV",
+          id: ds + "_" + numEst,
+          numero: numEst,
           date: ds,
           heure: hs,
           bleus: nums.slice(0, 7).sort(function(a, b) { return a - b; }),
@@ -305,6 +365,7 @@
       const badgeNum = document.getElementById("dernier-numero");
       const badgeHeure = document.getElementById("dernier-heure");
       const titreG = document.getElementById("titre-grille");
+      const badgeCont = document.getElementById("badge-continuite");
       const grille = document.getElementById("grille-4-lignes");
       const prono = document.getElementById("pronostics-box");
 
@@ -318,6 +379,7 @@
       if (listeTirages.length === 0) {
         badgeNum.textContent = "N° --";
         badgeHeure.textContent = "🕒 --:--";
+        badgeCont.style.display = "none";
         zoneDer.innerHTML = '<span class="empty-msg">En attente de tirage...</span>';
         titreG.textContent = "Grille & Tendance 4 Lignes ( 0 / 0 )";
         grille.innerHTML = lignesDef.map(function(lg) {
@@ -342,6 +404,17 @@
 
       const sub = filtre === "all" ? listeTirages : listeTirages.slice(0, Number(filtre));
       titreG.textContent = "Grille & Tendance 4 Lignes ( " + sub.length + " / " + listeTirages.length + " )";
+
+      const trous = verifierContinuite(sub);
+      badgeCont.style.display = "block";
+      if (trous.length === 0) {
+        badgeCont.className = "continuite-badge continuite-ok";
+        badgeCont.textContent = "✅ Série continue (0 tirage manquant sur l'échantillon)";
+      } else {
+        badgeCont.className = "continuite-badge continuite-warn";
+        const apercu = trous.slice(0, 4).join(", ") + (trous.length > 4 ? "..." : "");
+        badgeCont.textContent = "⚠️ " + trous.length + " trou(s) détecté(s) : " + apercu;
+      }
 
       const fT = new Array(29).fill(0);
       const fB = new Array(29).fill(0);
