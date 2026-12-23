@@ -72,7 +72,7 @@ def sauvegarder_cache(tirages):
     try:
         tmp_file = f"{DATA_FILE}.tmp"
         with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(tirages[:600], f, ensure_ascii=False)
+            json.dump(tirages[:1000], f, ensure_ascii=False)
         os.replace(tmp_file, DATA_FILE)
     except Exception:
         pass
@@ -171,15 +171,23 @@ def _fusionner_tirages(base_items, new_items):
     return liste_finale
 
 
-def source_reducmiz():
-    ts = int(time.time())
-    # nb=260 couvre plus de 21 heures de tirages pour boucher tout trou apres veille Render
-    url = f"https://www.reducmiz.com/resultat_fdj.php?jeu=amigo&nb=260&_={ts}"
-    r = requests.get(url, headers=HEADERS, timeout=6.5)
-    r.raise_for_status()
-    soup = BeautifulSoup(r.text, "html.parser")
-    texte = soup.get_text(" ", strip=True)
+def detecter_trous_serveur(tirages):
+    dates_manquantes = set()
+    for i in range(len(tirages) - 1):
+        cur = tirages[i]
+        prev = tirages[i + 1]
+        if not cur.get("date") or cur.get("date") != prev.get("date"):
+            continue
+        n_cur = int(normaliser_num(cur.get("numero")))
+        n_prev = int(normaliser_num(prev.get("numero")))
+        if n_cur > 0 and n_prev > 0 and (n_cur - n_prev) > 1:
+            dates_manquantes.add(cur["date"])
+    return sorted(dates_manquantes)
 
+
+def _parser_html_reducmiz(html_text):
+    soup = BeautifulSoup(html_text, "html.parser")
+    texte = soup.get_text(" ", strip=True)
     pattern = re.compile(
         r"(\d{2}/\d{2}/\d{4})\s+(\d{2}:\d{2})\s+tirage\s+(\d+)\s+les\s+7\s+numéros\s+bleus\s+([\d\s]+?)\s+numéros\s+jaunes\s+([\d\s]+?)(?=\s+date/numéro|\s+#|$)",
         re.IGNORECASE,
@@ -201,6 +209,42 @@ def source_reducmiz():
                 "source": "ReducMiz",
             })
     return tirages
+
+
+def source_reducmiz(nb_tirages=300):
+    ts = int(time.time())
+    url = f"https://www.reducmiz.com/resultat_fdj.php?jeu=amigo&nb={nb_tirages}&_={ts}"
+    timeout_req = 12.0 if nb_tirages > 400 else 6.5
+    r = requests.get(url, headers=HEADERS, timeout=timeout_req)
+    r.raise_for_status()
+    return _parser_html_reducmiz(r.text)
+
+
+def source_reducmiz_date(date_fr):
+    try:
+        dt = datetime.strptime(date_fr, "%d/%m/%Y")
+        date_iso = dt.strftime("%Y-%m-%d")
+    except Exception:
+        return []
+
+    ts = int(time.time())
+    urls = [
+        f"https://www.reducmiz.com/resultat_fdj.php?jeu=amigo&date={date_iso}&_={ts}",
+        f"https://www.reducmiz.com/resultat_fdj.php?jeu=amigo&date={date_fr}&_={ts}",
+    ]
+    resultats = []
+    for u in urls:
+        try:
+            r = requests.get(u, headers=HEADERS, timeout=8.0)
+            if r.status_code == 200:
+                trouves = _parser_html_reducmiz(r.text)
+                filtres = [t for t in trouves if t.get("date") == date_fr]
+                if filtres:
+                    resultats.extend(filtres)
+                    break
+        except Exception:
+            continue
+    return resultats
 
 
 def source_fdj():
@@ -277,20 +321,37 @@ def source_secretsdujeu():
     return tirages
 
 
-def recuperer_toutes_sources():
+def recuperer_toutes_sources(dates_manquantes=None):
     anciens = charger_cache()
     nouveaux = []
 
-    sources = [source_fdj, source_reducmiz, source_secretsdujeu]
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        futures = [executor.submit(fn) for fn in sources]
-        for future in as_completed(futures, timeout=8.0):
-            try:
-                res = future.result()
-                if res:
-                    nouveaux.extend(res)
-            except Exception:
-                continue
+    dates_cibles = set(dates_manquantes or [])
+    dates_cibles.update(detecter_trous_serveur(anciens))
+
+    mode_rattrapage = len(dates_cibles) > 0
+    nb_reduc = 1000 if mode_rattrapage else 300
+
+    tasks = [
+        lambda: source_fdj(),
+        lambda: source_reducmiz(nb_reduc),
+        lambda: source_secretsdujeu(),
+    ]
+
+    for d_str in sorted(dates_cibles)[:4]:
+        tasks.append(lambda d=d_str: source_reducmiz_date(d))
+
+    with ThreadPoolExecutor(max_workers=min(6, len(tasks))) as executor:
+        futures = [executor.submit(fn) for fn in tasks]
+        try:
+            for future in as_completed(futures, timeout=14.0):
+                try:
+                    res = future.result()
+                    if res:
+                        nouveaux.extend(res)
+                except Exception:
+                    continue
+        except Exception:
+            pass
 
     liste_finale = _fusionner_tirages(anciens, nouveaux)
     if liste_finale:
@@ -298,14 +359,14 @@ def recuperer_toutes_sources():
     return liste_finale
 
 
-def _actualiser_maintenant():
+def _actualiser_maintenant(dates_manquantes=None):
     with _mem_lock:
         if _mem_cache["refreshing"]:
             return _mem_cache["tirages"]
         _mem_cache["refreshing"] = True
 
     try:
-        fraiches = recuperer_toutes_sources()
+        fraiches = recuperer_toutes_sources(dates_manquantes=dates_manquantes)
         with _mem_lock:
             if fraiches:
                 _mem_cache["tirages"] = _fusionner_tirages(_mem_cache["tirages"], fraiches)
@@ -326,11 +387,18 @@ def index():
 @app.route("/api/tirages", methods=["GET"])
 def api_tirages():
     force = request.args.get("force") == "1"
+    dates_param = request.args.get("dates", "").strip()
+    dates_manquantes = [
+        d.strip() for d in dates_param.split(",")
+        if re.match(r"^\d{2}/\d{2}/\d{4}$", d.strip())
+    ]
+
     now = time.time()
 
     with _mem_lock:
         cache_valide = (
             not force
+            and not dates_manquantes
             and len(_mem_cache["tirages"]) > 0
             and (now - _mem_cache["ts"]) < CACHE_TTL_SEC
         )
@@ -340,13 +408,13 @@ def api_tirages():
             tirages = None
 
     if tirages is None:
-        tirages = _actualiser_maintenant()
+        tirages = _actualiser_maintenant(dates_manquantes=dates_manquantes)
 
     resp = jsonify({
         "ok": True,
         "count": len(tirages),
         "server_time": now_paris().strftime("%H:%M:%S"),
-        "tirages": tirages[:500],
+        "tirages": tirages[:600],
     })
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return resp
@@ -381,7 +449,7 @@ def api_manuel():
         sauvegarder_cache(_mem_cache["tirages"])
         tirages = list(_mem_cache["tirages"])
 
-    return jsonify({"ok": True, "tirages": tirages[:500]})
+    return jsonify({"ok": True, "tirages": tirages[:600]})
 
 
 if __name__ == "__main__":
