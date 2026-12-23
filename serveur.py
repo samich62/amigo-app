@@ -49,6 +49,13 @@ def now_paris():
     return datetime.now(PARIS_TZ)
 
 
+def normaliser_num(num_val):
+    digits = re.sub(r"\D", "", str(num_val or ""))
+    if not digits:
+        return "000"
+    return str(int(digits)).zfill(3)
+
+
 def charger_cache():
     if os.path.exists(DATA_FILE):
         try:
@@ -65,7 +72,7 @@ def sauvegarder_cache(tirages):
     try:
         tmp_file = f"{DATA_FILE}.tmp"
         with open(tmp_file, "w", encoding="utf-8") as f:
-            json.dump(tirages[:500], f, ensure_ascii=False)
+            json.dump(tirages[:600], f, ensure_ascii=False)
         os.replace(tmp_file, DATA_FILE)
     except Exception:
         pass
@@ -73,7 +80,7 @@ def sauvegarder_cache(tirages):
 
 def calculer_heure_theorique(num_str):
     try:
-        num = int(str(num_str).strip())
+        num = int(normaliser_num(num_str))
         if 1 <= num <= 250:
             total_min = (6 * 60) + (num - 1) * 5
             hh = (total_min // 60) % 24
@@ -102,18 +109,11 @@ def _parse_heure_tuple(heure_str):
     return (-1, -1)
 
 
-def _parse_numero_int(num_val):
-    try:
-        return int(re.sub(r"\D", "", str(num_val or "0")) or "0")
-    except Exception:
-        return 0
-
-
 def cle_tri(t):
     return (
         _parse_date_tuple(t.get("date", "")),
+        int(normaliser_num(t.get("numero", "0"))),
         _parse_heure_tuple(t.get("heure", "")),
-        _parse_numero_int(t.get("numero", "0")),
         SOURCE_PRIORITY.get(t.get("source", ""), 0),
     )
 
@@ -124,14 +124,31 @@ def _score_qualite(t):
     return (prio, has_heure)
 
 
+def _normaliser_item(item):
+    if not isinstance(item, dict):
+        return None
+    date_str = str(item.get("date") or "").strip()
+    num_fmt = normaliser_num(item.get("numero"))
+    if not date_str or num_fmt == "000":
+        return None
+    copie = dict(item)
+    copie["numero"] = num_fmt
+    copie["id"] = f"{date_str}_{num_fmt}"
+    if not copie.get("heure"):
+        copie["heure"] = calculer_heure_theorique(num_fmt)
+    return copie
+
+
 def _fusionner_tirages(base_items, new_items):
     merged = {}
-    for item in base_items:
-        if isinstance(item, dict) and item.get("id"):
+    for raw in base_items:
+        item = _normaliser_item(raw)
+        if item:
             merged[item["id"]] = item
 
-    for item in new_items:
-        if not isinstance(item, dict) or not item.get("id"):
+    for raw in new_items:
+        item = _normaliser_item(raw)
+        if not item:
             continue
         item_id = item["id"]
         existant = merged.get(item_id)
@@ -156,8 +173,9 @@ def _fusionner_tirages(base_items, new_items):
 
 def source_reducmiz():
     ts = int(time.time())
-    url = f"https://www.reducmiz.com/resultat_fdj.php?jeu=amigo&nb=100&_={ts}"
-    r = requests.get(url, headers=HEADERS, timeout=5.0)
+    # nb=260 couvre plus de 21 heures de tirages pour boucher tout trou apres veille Render
+    url = f"https://www.reducmiz.com/resultat_fdj.php?jeu=amigo&nb=260&_={ts}"
+    r = requests.get(url, headers=HEADERS, timeout=6.5)
     r.raise_for_status()
     soup = BeautifulSoup(r.text, "html.parser")
     texte = soup.get_text(" ", strip=True)
@@ -172,7 +190,7 @@ def source_reducmiz():
         bleus = [int(x) for x in bleus_str.split() if x.isdigit() and 1 <= int(x) <= 28][:7]
         jaunes = [int(x) for x in jaunes_str.split() if x.isdigit() and 1 <= int(x) <= 28][:5]
         if len(bleus) == 7 and len(jaunes) == 5:
-            num_fmt = num_tirage.zfill(3)
+            num_fmt = normaliser_num(num_tirage)
             tirages.append({
                 "id": f"{date_str}_{num_fmt}",
                 "numero": num_fmt,
@@ -199,7 +217,7 @@ def source_fdj():
     if next_script and next_script.string:
         raw_json = next_script.string
         for m in re.finditer(r'"drawNumber"\s*:\s*"?(\d{1,3})"?.*?"numbers"\s*:\s*\[([^\]]+)\]', raw_json):
-            num_fmt = m.group(1).zfill(3)
+            num_fmt = normaliser_num(m.group(1))
             nums = [int(x) for x in re.findall(r"\d+", m.group(2)) if 1 <= int(x) <= 28]
             if len(nums) >= 12:
                 tirages.append({
@@ -216,7 +234,7 @@ def source_fdj():
         texte = soup.get_text(" ", strip=True)
         pattern = re.compile(r"Tirage\s+n°\s*(\d+)\s+(?:(\d{2}:\d{2})\s+)?((?:\d+\s+){12})")
         for m in pattern.finditer(texte):
-            num_fmt = m.group(1).zfill(3)
+            num_fmt = normaliser_num(m.group(1))
             heure_str = m.group(2) or calculer_heure_theorique(num_fmt)
             nums = [int(x) for x in m.group(3).split() if x.isdigit() and 1 <= int(x) <= 28]
             if len(nums) >= 12:
@@ -244,7 +262,7 @@ def source_secretsdujeu():
     pattern = re.compile(r"Tirage\s*(?:n°|#)?\s*(\d{1,3})[^\d]{1,30}((?:\d{1,2}[^\d]{1,6}){12})")
     tirages = []
     for m in pattern.finditer(texte):
-        num_fmt = m.group(1).zfill(3)
+        num_fmt = normaliser_num(m.group(1))
         nums = [int(x) for x in re.findall(r"\d+", m.group(2)) if 1 <= int(x) <= 28]
         if len(nums) >= 12:
             tirages.append({
@@ -266,7 +284,7 @@ def recuperer_toutes_sources():
     sources = [source_fdj, source_reducmiz, source_secretsdujeu]
     with ThreadPoolExecutor(max_workers=3) as executor:
         futures = [executor.submit(fn) for fn in sources]
-        for future in as_completed(futures, timeout=7.0):
+        for future in as_completed(futures, timeout=8.0):
             try:
                 res = future.result()
                 if res:
@@ -328,7 +346,7 @@ def api_tirages():
         "ok": True,
         "count": len(tirages),
         "server_time": now_paris().strftime("%H:%M:%S"),
-        "tirages": tirages[:300],
+        "tirages": tirages[:500],
     })
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     return resp
@@ -345,7 +363,7 @@ def api_manuel():
     date_str = maintenant.strftime("%d/%m/%Y")
     minutes_depuis_6h = (maintenant.hour * 60 + maintenant.minute) - (6 * 60)
     num_estime = max(1, min(250, (minutes_depuis_6h // 5) + 1))
-    num_fmt = str(payload.get("numero") or num_estime).zfill(3)
+    num_fmt = normaliser_num(payload.get("numero") or num_estime)
     heure_str = calculer_heure_theorique(num_fmt) or maintenant.strftime("%H:%M")
 
     nouveau = {
@@ -363,7 +381,7 @@ def api_manuel():
         sauvegarder_cache(_mem_cache["tirages"])
         tirages = list(_mem_cache["tirages"])
 
-    return jsonify({"ok": True, "tirages": tirages[:300]})
+    return jsonify({"ok": True, "tirages": tirages[:500]})
 
 
 if __name__ == "__main__":
