@@ -160,6 +160,7 @@
     let listeTirages = [];
     let filtre = "all";
     let premierReveil = true;
+    let tentativesRattrapage = 0;
 
     function normaliserNumero(numVal) {
       const digits = String(numVal || "").replace(/\D/g, "");
@@ -199,7 +200,7 @@
     }
 
     function sauvegarderLocal() {
-      localStorage.setItem(KEY, JSON.stringify(listeTirages.slice(0, 500)));
+      localStorage.setItem(KEY, JSON.stringify(listeTirages.slice(0, 600)));
     }
 
     function cleTirage(t) {
@@ -233,6 +234,7 @@
 
     function verifierContinuite(sub) {
       const trous = [];
+      const datesSet = new Set();
       for (let i = 0; i < sub.length - 1; i++) {
         const cur = sub[i];
         const prev = sub[i + 1];
@@ -240,26 +242,42 @@
         const nCur = parseInt(String(cur.numero || "0").replace(/\D/g, ""), 10);
         const nPrev = parseInt(String(prev.numero || "0").replace(/\D/g, ""), 10);
         if (nCur > 0 && nPrev > 0 && (nCur - nPrev) > 1) {
+          datesSet.add(cur.date);
           for (let k = nPrev + 1; k < nCur; k++) {
             trous.push("#" + String(k).padStart(3, "0") + " (" + cur.date + ")");
           }
         }
       }
-      return trous;
+      return { trous: trous, dates: Array.from(datesSet) };
     }
 
     async function synchroniserServeur(manuel) {
       const st = document.getElementById("status-connexion");
+      const diag = verifierContinuite(listeTirages);
+      const aDesTrous = diag.trous.length > 0;
+
       st.className = "status loading";
-      st.textContent = premierReveil ? "Réveil serveur..." : (manuel ? "Actualisation..." : "Synchro...");
+      if (premierReveil) {
+        st.textContent = "Réveil serveur...";
+      } else if (aDesTrous) {
+        st.textContent = "Rattrapage (" + diag.trous.length + " trous)...";
+      } else {
+        st.textContent = manuel ? "Actualisation..." : "Synchro...";
+      }
 
       try {
         const ctrl = new AbortController();
-        const delai = premierReveil ? 45000 : 12000;
+        const delai = (premierReveil || aDesTrous) ? 45000 : 12000;
         const tmo = setTimeout(function() { ctrl.abort(); }, delai);
-        const url = manuel
+
+        let url = manuel
           ? "/api/tirages?force=1&_=" + Date.now()
           : "/api/tirages?_=" + Date.now();
+
+        if (aDesTrous && diag.dates.length > 0) {
+          url += "&dates=" + encodeURIComponent(diag.dates.join(","));
+        }
+
         const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
         clearTimeout(tmo);
 
@@ -284,6 +302,12 @@
           trierTirages();
           sauvegarderLocal();
           render();
+
+          const apresDiag = verifierContinuite(listeTirages);
+          if (apresDiag.trous.length === 0) {
+            tentativesRattrapage = 0;
+          }
+
           st.className = "status ok";
           st.textContent = "En ligne (" + listeTirages.length + ")";
         } else {
@@ -405,7 +429,8 @@
       const sub = filtre === "all" ? listeTirages : listeTirages.slice(0, Number(filtre));
       titreG.textContent = "Grille & Tendance 4 Lignes ( " + sub.length + " / " + listeTirages.length + " )";
 
-      const trous = verifierContinuite(sub);
+      const diag = verifierContinuite(sub);
+      const trous = diag.trous;
       badgeCont.style.display = "block";
       if (trous.length === 0) {
         badgeCont.className = "continuite-badge continuite-ok";
@@ -576,13 +601,18 @@
       const idActuel = listeTirages.length > 0 ? listeTirages[0].id : "";
 
       const enFenetreChasse = (mod5 === 0 && sec >= 10) || (mod5 === 1 && sec <= 30);
+      const diag = verifierContinuite(listeTirages);
+
       if (enFenetreChasse && idActuel === dernierIdConnu) {
+        synchroniserServeur(true);
+      } else if (diag.trous.length > 0 && tentativesRattrapage < 6 && sec % 25 === 0) {
+        tentativesRattrapage++;
         synchroniserServeur(true);
       } else if (sec % 30 === 0) {
         dernierIdConnu = idActuel;
         synchroniserServeur(false);
       }
-    }, 6000);
+    }, 5000);
   </script>
 </body>
 </html>
