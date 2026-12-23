@@ -75,7 +75,7 @@
       padding: 5px 1px; text-align: center;
     }
     .cell .num { font-size: 0.9rem; font-weight: 800; display: block; }
-    .cell .freq { font-size: 0.60rem; color: var(--muted); display: block; margin-top: 2px; }
+    .cell .freq { font-size: 0.66rem; color: var(--muted); display: block; margin-top: 2px; }
     .cell.hot { border-color: #eab308; background: rgba(234, 179, 8, 0.15); }
     .cell.cold { border-color: #38bdf8; background: rgba(56, 189, 248, 0.10); }
 
@@ -130,7 +130,7 @@
 
   <div class="card">
     <div class="card-header">
-      <span class="card-title">Pronostics prochain tirage (7 Bleus • 5 Jaunes)</span>
+      <span class="card-title">Pronostics prochain tirage (7 numéros)</span>
     </div>
     <div id="pronostics-box" class="prono-box">
       <span class="empty-msg">Synchronisez le serveur ou importez un CSV FDJ pour calculer les pronostics.</span>
@@ -156,7 +156,6 @@
       localStorage.setItem(KEY, JSON.stringify(listeTirages.slice(0, 500)));
     }
 
-    // Calcule l'heure théorique Amigo (tirage toutes les 5 min à partir de 06h00) si l'heure n'est pas fournie
     function deduireHeureTirage(t) {
       if (t.heure && String(t.heure).trim() !== "") {
         return String(t.heure).trim();
@@ -260,7 +259,6 @@
 
       const fT = new Array(29).fill(0);
       const fB = new Array(29).fill(0);
-      const fJ = new Array(29).fill(0);
       const totauxLignes = [0, 0, 0, 0];
 
       sub.forEach(function(t) {
@@ -272,7 +270,7 @@
         });
         (t.jaunes || []).forEach(function(n) {
           if (n >= 1 && n <= 28) {
-            fT[n]++; fJ[n]++;
+            fT[n]++;
             totauxLignes[Math.floor((n - 1) / 7)]++;
           }
         });
@@ -300,7 +298,7 @@
           let c = "cell";
           if (maxF > 0 && f >= maxF - 1) c += " hot";
           else if (f <= minF + 1 && sub.length >= 5) c += " cold";
-          cells += '<div class="' + c + '"><span class="num">' + n + '</span><span class="freq">' + f + 'x (B:' + fB[n] + ')</span></div>';
+          cells += '<div class="' + c + '"><span class="num">' + n + '</span><span class="freq">' + f + 'x</span></div>';
         }
 
         return '<div class="ligne-row' + (isHotLine ? ' hot-line' : '') + '">' +
@@ -326,53 +324,36 @@
         sc.push({ n: n, sF: scoreChaud, sR: scoreFroid });
       }
 
-      const tF = sc.slice().sort(function(a, b) { return b.sF - a.sF; }).slice(0, 12).map(function(x) { return x.n; });
-      const bF = tF.slice(0, 7).sort(function(a, b) { return a - b; });
-      const jF = tF.slice(7, 12).sort(function(a, b) { return a - b; });
-
-      const tR = sc.slice().sort(function(a, b) { return b.sR - a.sR; }).slice(0, 12).map(function(x) { return x.n; });
-      const bR = tR.slice(0, 7).sort(function(a, b) { return a - b; });
-      const jR = tR.slice(7, 12).sort(function(a, b) { return a - b; });
-
       const chaudsPool = sc.slice().sort(function(a, b) { return b.sF - a.sF; }).map(function(x) { return x.n; });
       const froidsPool = sc.slice().sort(function(a, b) { return b.sR - a.sR; }).map(function(x) { return x.n; });
 
-      const bMix = [];
-      for (let i = 0; i < chaudsPool.length && bMix.length < 4; i++) {
-        if (!bMix.includes(chaudsPool[i])) bMix.push(chaudsPool[i]);
-      }
-      for (let i = 0; i < froidsPool.length && bMix.length < 7; i++) {
-        if (!bMix.includes(froidsPool[i])) bMix.push(froidsPool[i]);
-      }
+      const selChauds = chaudsPool.slice(0, 7).sort(function(a, b) { return a - b; });
+      const selFroids = froidsPool.slice(0, 7).sort(function(a, b) { return a - b; });
 
-      const jMix = [];
-      for (let i = 0; i < chaudsPool.length && jMix.length < 3; i++) {
-        const cand = chaudsPool[i];
-        if (!bMix.includes(cand) && !jMix.includes(cand)) jMix.push(cand);
+      const selMixte = [];
+      for (let i = 0; i < chaudsPool.length && selMixte.length < 4; i++) {
+        if (!selMixte.includes(chaudsPool[i])) selMixte.push(chaudsPool[i]);
       }
-      for (let i = 0; i < froidsPool.length && jMix.length < 5; i++) {
-        const cand = froidsPool[i];
-        if (!bMix.includes(cand) && !jMix.includes(cand)) jMix.push(cand);
+      for (let i = 0; i < froidsPool.length && selMixte.length < 7; i++) {
+        if (!selMixte.includes(froidsPool[i])) selMixte.push(froidsPool[i]);
       }
+      selMixte.sort(function(a, b) { return a - b; });
 
-      bMix.sort(function(a, b) { return a - b; });
-      jMix.sort(function(a, b) { return a - b; });
+      function renderBoules7(nums, classeBoule) {
+        return nums.map(function(n) {
+          return '<div class="ball ' + classeBoule + '">' + n + '</div>';
+        }).join("");
+      }
 
       prono.innerHTML =
         '<div class="prono-line"><span class="prono-label">🔥 Sélection Chauds + Ligne Chaude (Ligne ' + (ligneChaudeIdx + 1) + ')</span><div class="balls-row">' +
-        bF.map(function(n) { return '<div class="ball bleu">' + n + '</div>'; }).join("") +
-        '<div class="sep"></div>' +
-        jF.map(function(n) { return '<div class="ball jaune">' + n + '</div>'; }).join("") +
+        renderBoules7(selChauds, "bleu") +
         '</div></div>' +
         '<div class="prono-line"><span class="prono-label">❄️ Sélection Froids / Écarts</span><div class="balls-row">' +
-        bR.map(function(n) { return '<div class="ball bleu">' + n + '</div>'; }).join("") +
-        '<div class="sep"></div>' +
-        jR.map(function(n) { return '<div class="ball jaune">' + n + '</div>'; }).join("") +
+        renderBoules7(selFroids, "jaune") +
         '</div></div>' +
         '<div class="prono-line synthese"><span class="prono-label">⚖️ Synthèse Mixte (Chauds + Froids équilibrés)</span><div class="balls-row">' +
-        bMix.map(function(n) { return '<div class="ball bleu">' + n + '</div>'; }).join("") +
-        '<div class="sep"></div>' +
-        jMix.map(function(n) { return '<div class="ball jaune">' + n + '</div>'; }).join("") +
+        renderBoules7(selMixte, "bleu") +
         '</div></div>';
     }
 
